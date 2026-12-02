@@ -1,0 +1,219 @@
+/* =====================================================================
+   Advance Expense Request form: compact ERP layout
+   Loaded after readable.css. Every rule is scoped to the Advance Expenses
+   hub (#advance-hub-modal) and its form (#adv-form-view), so no other
+   screen changes. Only presentation: no element, id, name or behaviour of
+   app.js is altered. The Flight / Train / Bus picker is assets/js/adv-form.js.
+   ===================================================================== */
+
+#adv-form-view{
+  --aef-gap:12px;
+  --aef-field-h:36px;
+  --aef-edge:#C3CEDF;
+  --aef-locked-bg:#EEF2F8;
+  --aef-locked-ink:#42506A;
+  max-width:1680px; margin:0 auto;
+}
+/* Light canvas behind the cards while the form is open (the list view keeps its look). */
+#advance-hub-modal .modal-body:has(#adv-form-view:not(.hidden)){background:#F3F6FB; padding:12px 20px 14px;}
+
+/* ---------- top bar ---------- */
+#adv-form-view .aef-topbar{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 0 8px;}
+#adv-form-view .aef-header{text-align:left; margin:0;}
+#adv-form-view .aef-header h2{font-size:14.5px; font-weight:700; color:var(--deep); margin:0; line-height:1.25;}
+#adv-form-view .aef-header p{font-size:12.5px; font-weight:600; color:var(--sage); margin:1px 0 0;}
+#adv-form-view #adv-req-no-display{margin:0; font-size:12px; font-weight:600; color:var(--sage-ink); background:#fff; border:1px solid var(--line); border-radius:999px; padding:4px 12px;}
+#adv-form-view #adv-form-error:not(:empty){margin:0 0 10px; padding:8px 12px; border-radius:8px; background:var(--red-soft,#F4DEDD); border:1px solid rgba(184,84,80,.35); font-size:13.5px; font-weight:600;}
+#adv-form-view #adv-form-error:empty{display:none;}
+
+/* ---------- layout: main column + summary column ---------- */
+#adv-form-view .aef-layout{display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:var(--aef-gap); align-items:start;}
+#adv-form-view .aef-main{display:flex; flex-direction:column; gap:var(--aef-gap); min-width:0;}
+#adv-form-view .aef-pair{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--aef-gap); align-items:start;}
+#adv-form-view .aef-side{position:sticky; top:0; display:flex; flex-direction:column; gap:var(--aef-gap); min-width:0;}
+
+/* ---------- cards and section headings ---------- */
+#adv-form-view .aef-card{background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 1px 2px rgba(15,45,92,.06); padding:11px 14px 12px; min-width:0;}
+#adv-form-view .aef-section-title{display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 8px; margin:0 0 8px; padding:0 0 7px;
+  background:none; border-radius:0; border-bottom:1px solid var(--line);
+  font-family:var(--font-text); font-size:13.5px; font-weight:700; text-transform:none; letter-spacing:0; color:var(--deep);}
+#adv-form-view .aef-section-title small{font-size:12px; font-weight:500; color:var(--sage);}
+#adv-form-view .aef-num{align-self:center; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;
+  width:20px; height:20px; border-radius:50%; background:var(--deep); color:#fff; font-size:11.5px; font-weight:700;}
+
+/* ---------- field grids ---------- */
+#adv-form-view .aef-grid{display:grid; gap:10px 12px;}
+#adv-form-view .aef-grid-emp{grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:10px;}
+#adv-form-view .aef-grid-trip{grid-template-columns:repeat(6,minmax(0,1fr));}
+#adv-form-view .aef-grid-bl{grid-template-columns:repeat(3,minmax(0,1fr));}
+#adv-form-view .aef-grid-3{grid-template-columns:repeat(3,minmax(0,1fr));}
+#adv-form-view .aef-span-2{grid-column:span 2;}
+#adv-form-view .aef-span-all{grid-column:1 / -1;}
+/* Taxi / Rented / Auto: their three fields join the section's grid, and the note
+   fills the rest of that row whichever own-vehicle option is chosen. */
+#adv-form-view .aef-grid-3 > #adv-other-transport-wrap{display:contents;}
+#adv-form-view .aef-grid-3 > #adv-local-note-wrap{grid-column:span 2;}
+
+/* each field: label on top, control aligned to the bottom of the row */
+#adv-form-view .aef-grid > div,
+#adv-form-view .aef-grid > #adv-other-transport-wrap > div{display:flex; flex-direction:column; justify-content:flex-end; min-width:0;}
+#adv-form-view label{display:block; margin:0 0 4px; font-size:12px; font-weight:600; line-height:1.3; color:var(--sage-ink);}
+#adv-form-view .aef-req{color:var(--red,#B85450); font-weight:700;}
+#adv-form-view .aef-hint{font-size:11.5px; font-weight:500; color:var(--sage);}
+
+/* ---------- controls ---------- */
+#adv-form-view input:not([type=file]), #adv-form-view select, #adv-form-view textarea{
+  width:100%; box-sizing:border-box; margin:0; min-height:var(--aef-field-h); padding:6px 10px;
+  font-size:13.5px; font-weight:500; line-height:1.35; color:var(--ink); border-radius:8px;
+  transition:border-color .12s, box-shadow .12s;}
+#adv-form-view textarea{height:var(--aef-field-h); min-height:var(--aef-field-h); resize:vertical;}
+/* Fields to fill in (were yellow "Excel" cells): white with a blue edge. */
+#adv-form-view .field-editable{background:transparent !important; border-color:transparent !important;}
+#adv-form-view .field-editable input:not([type=file]), #adv-form-view .field-editable select, #adv-form-view .field-editable textarea{
+  background:#fff !important; border:1px solid var(--aef-edge) !important; box-shadow:inset 2px 0 0 rgba(27,70,136,.45);}
+#adv-form-view .field-editable input:not([type=file]):hover, #adv-form-view .field-editable select:hover, #adv-form-view .field-editable textarea:hover{border-color:#9FB0CA !important;}
+#adv-form-view .field-editable input:not([type=file]):focus, #adv-form-view .field-editable select:focus, #adv-form-view .field-editable textarea:focus{
+  border-color:var(--deep-2) !important; box-shadow:inset 2px 0 0 var(--deep-2), 0 0 0 3px rgba(27,70,136,.14); outline:none;}
+/* Automatic fields, and every field of a request that is only being viewed: grey. */
+#adv-form-view .locked-field input,
+#adv-form-view .field-editable input:not([type=file]):disabled, #adv-form-view .field-editable select:disabled, #adv-form-view .field-editable textarea:disabled{
+  background:var(--aef-locked-bg) !important; color:var(--aef-locked-ink) !important; border:1px solid var(--line) !important;
+  box-shadow:none; cursor:not-allowed; opacity:1; -webkit-text-fill-color:var(--aef-locked-ink);}
+#adv-form-view input[type=number]{font-variant-numeric:tabular-nums;}
+
+/* file pickers */
+#adv-form-view input[type=file]{display:block; width:100%; box-sizing:border-box; margin:0; padding:4px; min-height:var(--aef-field-h);
+  font-size:12.5px; color:var(--sage-ink); background:#fff; border:1px dashed var(--aef-edge); border-radius:8px; cursor:pointer;}
+#adv-form-view input[type=file]:hover{border-color:var(--deep-2); background:#F8FAFD;}
+#adv-form-view input[type=file]::file-selector-button{margin-right:10px; padding:5px 11px; border:1px solid var(--line); border-radius:6px;
+  background:var(--sage-soft); color:var(--deep); font:600 12px var(--font-text); cursor:pointer;}
+#adv-form-view input[type=file].hidden{display:none !important;}
+#adv-form-view .aef-upload{margin-top:10px;}
+#adv-form-view .bill-preview-list:empty{display:none;}
+
+/* ---------- sub-totals, summary, total ---------- */
+#adv-form-view .aef-subtotal-bar{margin:10px 0 0; padding:7px 12px; border-radius:8px; background:#EEF3FA; color:var(--deep);
+  font-size:13px; font-weight:600; gap:10px;}
+#adv-form-view .aef-subtotal-bar span:last-child, #adv-form-view .aef-total-bar span:last-child, #adv-form-view .aef-summary .detail-value{
+  font-family:var(--font-mono); font-variant-numeric:tabular-nums; white-space:nowrap;}
+#adv-form-view .aef-subtotal-bar span:last-child{font-weight:700; font-size:14px;}
+#adv-form-view .aef-side .detail-row{display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:6px 0; margin:0;
+  border-bottom:1px solid var(--line); font-size:13px;}
+#adv-form-view .aef-side .detail-row:last-of-type{border-bottom:none;}
+#adv-form-view .aef-side .detail-label{color:var(--sage-ink); font-weight:600;}
+#adv-form-view .aef-side .detail-value{text-align:right; font-weight:600; color:var(--ink); min-width:0; overflow-wrap:anywhere;}
+#adv-form-view .aef-approval .detail-row{flex-direction:column; gap:2px;}
+#adv-form-view .aef-approval .detail-value{text-align:left; font-weight:500; font-size:12.5px;}
+#adv-form-view .aef-total-bar{margin:10px 0 0; padding:10px 12px; border-radius:10px; background:var(--deep); color:#fff;
+  font-size:12px; font-weight:700; letter-spacing:.02em; gap:10px; flex-wrap:wrap;}
+#adv-form-view .aef-total-bar span:last-child{font-size:19px; letter-spacing:0; color:#fff;}
+#adv-form-view #adv-approve-actions .btn-small{flex:1; background:#fff; font-size:13px; padding:7px 10px; border-radius:8px;}
+#adv-form-view .aef-legend{margin:0; padding:8px 10px; font-size:11.5px; font-weight:500; line-height:1.45; color:var(--sage); background:transparent; border:1px dashed var(--line); border-radius:8px;}
+
+/* ---------- 1. Out-station: Flight / Train / Bus picker and rows ---------- */
+#adv-form-view .aef-mode-bar{display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 10px;}
+#adv-form-view .aef-mode-label{font-size:12px; font-weight:600; color:var(--sage-ink); margin-right:2px;}
+#adv-form-view .aef-mode{display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 14px; border-radius:999px;
+  border:1px solid var(--aef-edge); background:#fff; color:var(--deep); font:600 13px var(--font-text); cursor:pointer;
+  transition:background .12s, border-color .12s, color .12s;}
+#adv-form-view .aef-mode[aria-pressed=false]:hover:not(:disabled){border-color:var(--deep-2); background:#F5F8FD;}
+#adv-form-view .aef-mode[aria-pressed=true]{background:var(--deep); border-color:var(--deep); color:#fff;}
+#adv-form-view .aef-mode[aria-pressed=true]::after{content:"\2713"; font-size:12px; margin-left:2px;}
+#adv-form-view .aef-mode:disabled{cursor:default;}
+#adv-form-view .aef-mode:disabled:not([aria-pressed=true]){opacity:.45;}
+#adv-form-view .aef-mode-hint{font-size:12px; font-weight:500; color:var(--sage); flex:1 1 220px;}
+#adv-form-view .aef-mode-hint.aef-mode-note{color:var(--amber-ink,#8A6417); font-weight:600;}
+
+/* One compact line per travel type: Ticket No. | From | To | Class | Amount | Attach ticket */
+#adv-form-view .aef-travel-row{display:grid; grid-template-columns:64px minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,1.5fr);
+  gap:8px 10px; align-items:end; margin:0 0 8px; padding:10px 12px; border:1px solid var(--line); border-left:3px solid var(--deep-2);
+  border-radius:10px; background:#FBFCFE;}
+#adv-form-view .aef-travel-row.aef-off{display:none;}
+#adv-form-view .aef-travel-row > strong{grid-column:1; grid-row:1; align-self:center; padding-top:18px; font-size:12.5px; font-weight:700; color:var(--deep); text-transform:uppercase; letter-spacing:.04em;}
+#adv-form-view .aef-travel-row .row-2, #adv-form-view .aef-travel-row .row-3{display:contents;}
+#adv-form-view .aef-travel-row .row-2 > div, #adv-form-view .aef-travel-row .row-3 > div{display:flex; flex-direction:column; justify-content:flex-end; min-width:0; grid-row:1;}
+#adv-form-view .aef-travel-row .row-2 > div:nth-child(1){grid-column:2;}   /* Ticket/Fare No. */
+#adv-form-view .aef-travel-row .row-3 > div:nth-child(1){grid-column:3;}   /* From */
+#adv-form-view .aef-travel-row .row-3 > div:nth-child(2){grid-column:4;}   /* To */
+#adv-form-view .aef-travel-row .row-3 > div:nth-child(3){grid-column:5;}   /* Class */
+#adv-form-view .aef-travel-row .row-2 > div:nth-child(2){grid-column:6;}   /* Amount */
+#adv-form-view .aef-travel-row > label{grid-column:7; grid-row:1; align-self:start; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+#adv-form-view .aef-travel-row > input[type=file]{grid-column:7; grid-row:1; align-self:end;}
+#adv-form-view .aef-travel-row > .rate-hint{grid-column:2 / -1; margin:0; font-size:12.5px;}
+/* the label and the picker share one cell: leave room for the label above the picker */
+#adv-form-view .aef-travel-row > input[type=file]{margin-top:20px;}
+#adv-form-view .aef-travel-row > input[type=file].hidden{display:none !important;}
+/* a request that is only being viewed: no (disabled) ticket picker */
+#adv-form-view .aef-travel-row > input[type=file]:disabled,
+#adv-form-view .aef-travel-row:has(> input[type=file]:disabled) > label{display:none;}
+
+/* ---------- action bar (the hub's footer) ---------- */
+#advance-hub-modal .aef-footer{display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; padding:10px 20px;
+  background:#fff; border-top:1px solid var(--line); box-shadow:0 -4px 14px rgba(15,45,92,.06); text-align:left;}
+#advance-hub-modal .aef-footer-spacer{flex:1 1 auto;}
+#advance-hub-modal .aef-footer .btn-small{display:inline-flex; align-items:center; justify-content:center; height:36px; margin:0; padding:0 14px;
+  font-size:13px; font-weight:600; color:var(--deep); background:#fff; border:1px solid var(--aef-edge,#C3CEDF); border-radius:8px; cursor:pointer;
+  transition:background .12s, border-color .12s;}
+#advance-hub-modal .aef-footer .btn-small:hover{background:#F3F6FB; border-color:var(--deep-2);}
+#advance-hub-modal .aef-footer .btn-primary{display:inline-flex; align-items:center; justify-content:center; width:auto; height:38px; margin:0 0 0 6px; padding:0 24px;
+  font-size:14px; font-weight:700; border-radius:8px; box-shadow:0 2px 8px rgba(15,45,92,.22); cursor:pointer;}
+#advance-hub-modal .aef-footer .btn-primary:hover{background:var(--deep-2);}
+#advance-hub-modal .aef-footer .btn-primary:disabled{opacity:.6; cursor:progress; box-shadow:none;}
+#advance-hub-modal .aef-footer .hidden{display:none !important;}
+
+/* ---------- responsive ---------- */
+/* Laptops: the summary moves under the form, side by side. */
+@media (max-width:1279px){
+  #adv-form-view .aef-layout{grid-template-columns:minmax(0,1fr);}
+  #adv-form-view .aef-side{position:static; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+  #adv-form-view .aef-legend{grid-column:1 / -1;}
+}
+/* Tablets */
+@media (max-width:1023px){
+  #adv-form-view .aef-pair{grid-template-columns:minmax(0,1fr);}
+  #adv-form-view .aef-grid-trip{grid-template-columns:repeat(4,minmax(0,1fr));}
+  #adv-form-view .aef-grid-trip > .aef-span-2{grid-column:1 / -1;}
+}
+@media (max-width:860px){
+  #adv-form-view .aef-grid-emp{grid-template-columns:repeat(2,minmax(0,1fr));}
+  #adv-form-view .aef-travel-row{grid-template-columns:repeat(3,minmax(0,1fr));}
+  #adv-form-view .aef-travel-row > strong{grid-column:1 / -1; grid-row:auto; padding-top:0;}
+  #adv-form-view .aef-travel-row > .rate-hint{grid-column:1 / -1;}
+  /* reading order when the fields wrap: Ticket, From, To, Class, Amount */
+  #adv-form-view .aef-travel-row .row-2 > div:nth-child(1){order:1;}
+  #adv-form-view .aef-travel-row .row-3 > div:nth-child(1){order:2;}
+  #adv-form-view .aef-travel-row .row-3 > div:nth-child(2){order:3;}
+  #adv-form-view .aef-travel-row .row-3 > div:nth-child(3){order:4;}
+  #adv-form-view .aef-travel-row .row-2 > div:nth-child(2){order:5;}
+  #adv-form-view .aef-travel-row > label{order:6;}
+  #adv-form-view .aef-travel-row > input[type=file]{order:7;}
+  #adv-form-view .aef-travel-row > .rate-hint{order:8;}
+  #adv-form-view .aef-travel-row .row-2 > div, #adv-form-view .aef-travel-row .row-3 > div,
+  #adv-form-view .aef-travel-row > label, #adv-form-view .aef-travel-row > input[type=file]{grid-column:auto !important; grid-row:auto !important;}
+  #adv-form-view .aef-travel-row > label{grid-column:1 / -1 !important; white-space:normal; margin-bottom:-4px;}
+  #adv-form-view .aef-travel-row > input[type=file]{grid-column:1 / -1 !important; margin-top:0;}
+}
+/* Phones */
+@media (max-width:640px){
+  #advance-hub-modal .modal-body:has(#adv-form-view:not(.hidden)){padding:10px 10px 14px;}
+  #adv-form-view .aef-card{padding:10px 12px 12px;}
+  #adv-form-view .aef-grid-trip, #adv-form-view .aef-grid-bl, #adv-form-view .aef-grid-3, #adv-form-view .aef-travel-row{grid-template-columns:repeat(2,minmax(0,1fr));}
+  #adv-form-view .aef-grid-3 > #adv-local-note-wrap{grid-column:1 / -1;}
+  #adv-form-view .aef-side{grid-template-columns:minmax(0,1fr);}
+  #adv-form-view input:not([type=file]), #adv-form-view select, #adv-form-view textarea{font-size:16px;} /* no iOS zoom on focus */
+  #adv-form-view .aef-mode-hint{flex-basis:100%;}
+  #advance-hub-modal .aef-footer{padding:8px 10px calc(8px + env(safe-area-inset-bottom)); gap:6px;}
+  #advance-hub-modal .aef-footer-spacer{display:none;}
+  #advance-hub-modal .aef-footer .btn-small{flex:1 1 auto; padding:0 10px;}
+  #advance-hub-modal .aef-footer .btn-primary{order:-1; flex:1 1 100%; margin:0;}
+}
+@media (max-width:380px){
+  #adv-form-view .aef-grid-emp, #adv-form-view .aef-grid-trip, #adv-form-view .aef-grid-bl, #adv-form-view .aef-grid-3, #adv-form-view .aef-travel-row{grid-template-columns:minmax(0,1fr);}
+  #adv-form-view .aef-span-2, #adv-form-view .aef-grid-3 > #adv-local-note-wrap{grid-column:auto;}
+}
+
+@media print{
+  #adv-form-view .aef-side{position:static;}
+  #adv-form-view .aef-card{box-shadow:none;}
+  #adv-form-view .aef-mode-bar{display:none;}
+}

@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="assets/css/style.css">
   <link rel="stylesheet" href="assets/css/theme.css">
   <link rel="stylesheet" href="assets/css/readable.css">
+  <link rel="stylesheet" href="assets/css/adv-form.css">
   <script src="assets/js/config.js"></script>
 </head>
 <body>
@@ -826,109 +827,133 @@
           </div>
         </div>
 
-        <!-- ===== FORM VIEW: replicates the Excel sheet exactly ===== -->
-        <div id="adv-form-view" class="hidden">
-          <div class="aef-header">
-            <h2>CANARES AUTOMATION PVT. LTD. (CAPL)</h2>
-            <p>Marketing Team &mdash; Advance Expense Request Form</p>
+        <!-- ===== FORM VIEW: the Excel sheet's fields, laid out as a compact form (assets/css/adv-form.css) ===== -->
+        <div id="adv-form-view" class="hidden aef-modern">
+          <div class="aef-topbar">
+            <div class="aef-header">
+              <h2>CANARES AUTOMATION PVT. LTD. (CAPL)</h2>
+              <p>Marketing Team &mdash; Advance Expense Request Form</p>
+            </div>
+            <p class="rate-hint" id="adv-req-no-display"></p>
           </div>
-          <p class="rate-hint" id="adv-req-no-display"></p>
           <p class="error-msg" id="adv-form-error"></p>
 
-          <div class="aef-section-title">Employee &amp; Trip Details</div>
-          <div class="row-2">
-            <div class="locked-field"><label>Employee Name</label><input type="text" id="adv-emp-name" disabled></div>
-            <div class="locked-field"><label>Employee Code</label><input type="text" id="adv-emp-code" disabled></div>
-          </div>
-          <div class="row-2">
-            <div class="locked-field"><label>Designation</label><input type="text" id="adv-designation" disabled></div>
-            <div class="locked-field"><label>Department</label><input type="text" id="adv-department" disabled></div>
-          </div>
-          <div class="field-editable"><label>Purpose of Travel *</label><input type="text" id="adv-purpose" placeholder="e.g. Client visits — ONGC/BPCL region"></div>
-          <div class="row-2">
-            <div class="field-editable"><label>Travel From (Place) *</label><input type="text" id="adv-travel-from" placeholder="e.g. Bengaluru"></div>
-            <div class="field-editable"><label>Travel To (Place) *</label><input type="text" id="adv-travel-to" placeholder="e.g. Mumbai"></div>
-          </div>
-          <div class="row-2">
-            <div class="field-editable"><label>Date From *</label><input type="date" id="adv-date-from"></div>
-            <div class="field-editable"><label>Date To *</label><input type="date" id="adv-date-to"></div>
-          </div>
+          <div class="aef-layout">
+            <div class="aef-main">
+              <section class="aef-card">
+                <div class="aef-section-title">Employee &amp; Trip Details</div>
+                <div class="aef-grid aef-grid-emp">
+                  <div class="locked-field"><label>Employee Name</label><input type="text" id="adv-emp-name" disabled></div>
+                  <div class="locked-field"><label>Employee Code</label><input type="text" id="adv-emp-code" disabled></div>
+                  <div class="locked-field"><label>Designation</label><input type="text" id="adv-designation" disabled></div>
+                  <div class="locked-field"><label>Department</label><input type="text" id="adv-department" disabled></div>
+                </div>
+                <div class="aef-grid aef-grid-trip">
+                  <div class="field-editable aef-span-2"><label>Purpose of Travel <span class="aef-req">*</span></label><input type="text" id="adv-purpose" placeholder="e.g. Client visits — ONGC/BPCL region"></div>
+                  <div class="field-editable"><label>Travel From (Place) <span class="aef-req">*</span></label><input type="text" id="adv-travel-from" placeholder="e.g. Bengaluru"></div>
+                  <div class="field-editable"><label>Travel To (Place) <span class="aef-req">*</span></label><input type="text" id="adv-travel-to" placeholder="e.g. Mumbai"></div>
+                  <div class="field-editable"><label>Date From <span class="aef-req">*</span></label><input type="date" id="adv-date-from"></div>
+                  <div class="field-editable"><label>Date To <span class="aef-req">*</span></label><input type="date" id="adv-date-to"></div>
+                </div>
+              </section>
 
-          <div class="aef-section-title">1. Out-station Travelling &mdash; By Flight / Train / Bus (Actuals, attach tickets)</div>
-          <div id="adv-travel-rows"></div>
-          <div class="aef-subtotal-bar"><span>Sub-total &mdash; Out-station Travel (Rs.)</span><span id="adv-outstation-subtotal">₹0</span></div>
+              <section class="aef-card">
+                <div class="aef-section-title"><span class="aef-num">1</span>Out-station Travelling <small>By Flight / Train / Bus &mdash; actuals, attach tickets</small></div>
+                <div class="aef-mode-bar" id="aef-mode-bar" role="group" aria-label="Travelled by">
+                  <span class="aef-mode-label">Travelled by</span>
+                  <button type="button" class="aef-mode" data-mode="flight" aria-pressed="false">&#9992; Flight</button>
+                  <button type="button" class="aef-mode" data-mode="train" aria-pressed="false">&#128646; Train</button>
+                  <button type="button" class="aef-mode" data-mode="bus" aria-pressed="false">&#128652; Bus</button>
+                  <span class="aef-mode-hint" id="aef-mode-hint">Select one or more &mdash; only the selected travel details are shown.</span>
+                </div>
+                <div id="adv-travel-rows"></div>
+                <div class="aef-subtotal-bar"><span>Sub-total &mdash; Out-station Travel (Rs.)</span><span id="adv-outstation-subtotal">₹0</span></div>
+              </section>
 
-          <div class="aef-section-title">2. Boarding &amp; Lodging (Per Company-Defined Daily Limits)</div>
-          <div class="row-2">
-            <div class="locked-field"><label>Designation (auto)</label><input type="text" id="adv-bl-designation" disabled></div>
-            <div class="field-editable"><label>No. of Days (Outstation) &mdash; enter manually</label><input type="number" id="adv-days-bl" min="0" step="1" placeholder="0"></div>
-          </div>
-          <div class="row-2">
-            <div class="locked-field"><label>Daily Lodging Limit (Rs./day)</label><input type="text" id="adv-lodging-limit" disabled></div>
-            <div class="locked-field"><label>Daily Food Limit (Rs./day)</label><input type="text" id="adv-food-limit" disabled></div>
-          </div>
-          <div class="row-2">
-            <div class="field-editable"><label>Lodging Amount (Rs.) &mdash; enter manually</label><input type="number" id="adv-lodging-amount" min="0" step="0.01" placeholder="0"></div>
-            <div class="field-editable"><label>Food Amount (Rs.) &mdash; enter manually</label><input type="number" id="adv-food-amount" min="0" step="0.01" placeholder="0"></div>
-          </div>
-          <div class="aef-subtotal-bar"><span>Sub-total &mdash; Boarding &amp; Lodging (Rs.)</span><span id="adv-boarding-subtotal">₹0</span></div>
-          <label>Upload Bills (Boarding &amp; Lodging) &mdash; JPG, JPEG, PNG or PDF, max 5&nbsp;MB each</label>
-          <input type="file" id="adv-bl-bills-input" accept=".jpg,.jpeg,.png,.pdf" multiple>
-          <div id="adv-bl-bills-preview" class="bill-preview-list"></div>
+              <div class="aef-pair">
+                <section class="aef-card">
+                  <div class="aef-section-title"><span class="aef-num">2</span>Boarding &amp; Lodging <small>Per company-defined daily limits</small></div>
+                  <div class="aef-grid aef-grid-bl">
+                    <div class="locked-field"><label>Designation (auto)</label><input type="text" id="adv-bl-designation" disabled></div>
+                    <div class="locked-field"><label>Daily Lodging Limit (Rs./day)</label><input type="text" id="adv-lodging-limit" disabled></div>
+                    <div class="locked-field"><label>Daily Food Limit (Rs./day)</label><input type="text" id="adv-food-limit" disabled></div>
+                    <div class="field-editable"><label>No. of Days (Outstation)</label><input type="number" id="adv-days-bl" min="0" step="1" placeholder="0"></div>
+                    <div class="field-editable"><label>Lodging Amount (Rs.)</label><input type="number" id="adv-lodging-amount" min="0" step="0.01" placeholder="0"></div>
+                    <div class="field-editable"><label>Food Amount (Rs.)</label><input type="number" id="adv-food-amount" min="0" step="0.01" placeholder="0"></div>
+                  </div>
+                  <div class="aef-subtotal-bar"><span>Sub-total &mdash; Boarding &amp; Lodging (Rs.)</span><span id="adv-boarding-subtotal">₹0</span></div>
+                  <div class="aef-upload">
+                    <label>Upload Bills (Boarding &amp; Lodging) <span class="aef-hint">JPG, JPEG, PNG or PDF, max 5&nbsp;MB each</span></label>
+                    <input type="file" id="adv-bl-bills-input" accept=".jpg,.jpeg,.png,.pdf" multiple>
+                    <div id="adv-bl-bills-preview" class="bill-preview-list"></div>
+                  </div>
+                </section>
 
-          <div class="aef-section-title">3. Local Travelling Allowance</div>
-          <div class="row-2">
-            <div class="field-editable"><label>Travelling Allowance &mdash; Per Day (Rs.)</label><input type="number" id="adv-ta-per-day" min="0" step="0.01" placeholder="0"></div>
-            <div class="field-editable"><label>No. of TA Days</label><input type="number" id="adv-days-ta" min="0" step="1" placeholder="0"></div>
-          </div>
-          <div class="field-editable"><label>TA Amount (Rs.) &mdash; enter manually</label><input type="number" id="adv-ta-amount" min="0" step="0.01" placeholder="0"></div>
-          <div class="row-2">
-            <div class="field-editable">
-              <label>Own Vehicle Used?</label>
-              <select id="adv-own-vehicle-used"><option value="no">No</option><option value="yes">Yes</option></select>
+                <section class="aef-card">
+                  <div class="aef-section-title"><span class="aef-num">3</span>Local Travelling Allowance</div>
+                  <div class="aef-grid aef-grid-3">
+                    <div class="field-editable"><label>TA &mdash; Per Day (Rs.)</label><input type="number" id="adv-ta-per-day" min="0" step="0.01" placeholder="0"></div>
+                    <div class="field-editable"><label>No. of TA Days</label><input type="number" id="adv-days-ta" min="0" step="1" placeholder="0"></div>
+                    <div class="field-editable"><label>TA Amount (Rs.)</label><input type="number" id="adv-ta-amount" min="0" step="0.01" placeholder="0"></div>
+                    <div class="field-editable">
+                      <label>Own Vehicle Used?</label>
+                      <select id="adv-own-vehicle-used"><option value="no">No</option><option value="yes">Yes</option></select>
+                    </div>
+                    <div class="field-editable" id="adv-vehicle-rate-wrap"><label>Own Vehicle Rate (Rs./km) <span class="aef-req">*</span></label><input type="number" id="adv-vehicle-rate" min="0" step="0.01" placeholder="Enter rate per km"></div>
+                    <div class="field-editable" id="adv-km-wrap"><label>Kilometres Travelled</label><input type="number" id="adv-km" min="0" placeholder="0"></div>
+                    <div class="field-editable" id="adv-vehicle-amount-wrap"><label>Own Vehicle Amount (Rs.)</label><input type="number" id="adv-vehicle-amount" min="0" step="0.01" placeholder="0"></div>
+                    <div id="adv-other-transport-wrap" class="row-3 field-editable hidden">
+                      <div><label>Taxi &mdash; Total (₹)</label><input type="number" id="adv-taxi-amount" min="0" placeholder="0"></div>
+                      <div><label>Rented Vehicle &mdash; Total (₹)</label><input type="number" id="adv-rented-amount" min="0" placeholder="0"></div>
+                      <div><label>Auto &mdash; Total (₹)</label><input type="number" id="adv-auto-amount" min="0" placeholder="0"></div>
+                    </div>
+                    <div class="field-editable aef-span-all" id="adv-local-note-wrap"><label>Local Travelling Note <span class="aef-req">*</span> <span class="aef-hint">required when any local travelling is claimed</span></label><textarea id="adv-local-note" rows="2" maxlength="1000" placeholder="e.g. Client visits — Peenya, Dabaspet; site survey at Kachohalli"></textarea></div>
+                  </div>
+                  <div class="aef-subtotal-bar"><span>Sub-total &mdash; Local Travelling Allowance (Rs.)</span><span id="adv-local-subtotal">₹0</span></div>
+                  <div class="aef-upload">
+                    <label>Upload Bills (Local Travelling) <span class="aef-hint">JPG, JPEG, PNG or PDF, max 5&nbsp;MB each</span></label>
+                    <input type="file" id="adv-lt-bills-input" accept=".jpg,.jpeg,.png,.pdf" multiple>
+                    <div id="adv-lt-bills-preview" class="bill-preview-list"></div>
+                  </div>
+                </section>
+              </div>
             </div>
-            <div class="field-editable" id="adv-vehicle-rate-wrap"><label>Own Vehicle Rate (Rs./km) *</label><input type="number" id="adv-vehicle-rate" min="0" step="0.01" placeholder="Enter rate per km"></div>
-          </div>
-          <div class="field-editable" id="adv-km-wrap"><label>Kilometres Travelled (Own Vehicle)</label><input type="number" id="adv-km" min="0" placeholder="0"></div>
-          <div class="field-editable" id="adv-vehicle-amount-wrap"><label>Own Vehicle Amount (Rs.) &mdash; enter manually</label><input type="number" id="adv-vehicle-amount" min="0" step="0.01" placeholder="0"></div>
-          <div id="adv-other-transport-wrap" class="row-3 field-editable hidden">
-            <div><label>Taxi &mdash; Total Amount (₹)</label><input type="number" id="adv-taxi-amount" min="0" placeholder="0"></div>
-            <div><label>Rented Vehicle &mdash; Total Amount (₹)</label><input type="number" id="adv-rented-amount" min="0" placeholder="0"></div>
-            <div><label>Auto &mdash; Total Amount (₹)</label><input type="number" id="adv-auto-amount" min="0" placeholder="0"></div>
-          </div>
-          <div class="field-editable" id="adv-local-note-wrap"><label>Local Travelling Note * <span class="rate-hint">(required when any local travelling is claimed)</span></label><textarea id="adv-local-note" rows="2" maxlength="1000" placeholder="e.g. Client visits — Peenya, Dabaspet; site survey at Kachohalli"></textarea></div>
-          <div class="aef-subtotal-bar"><span>Sub-total &mdash; Local Travelling Allowance (Rs.)</span><span id="adv-local-subtotal">₹0</span></div>
-          <label>Upload Bills (Local Travelling) &mdash; JPG, JPEG, PNG or PDF, max 5&nbsp;MB each</label>
-          <input type="file" id="adv-lt-bills-input" accept=".jpg,.jpeg,.png,.pdf" multiple>
-          <div id="adv-lt-bills-preview" class="bill-preview-list"></div>
 
-          <div class="aef-section-title">Advance Requested</div>
-          <div class="detail-row"><span class="detail-label">1. Out-station Travelling</span><span class="detail-value" id="adv-sum-1">₹0</span></div>
-          <div class="detail-row"><span class="detail-label">2. Boarding &amp; Lodging</span><span class="detail-value" id="adv-sum-2">₹0</span></div>
-          <div class="detail-row"><span class="detail-label">3. Local Travelling Allowance</span><span class="detail-value" id="adv-sum-3">₹0</span></div>
-          <div class="aef-total-bar"><span>TOTAL ADVANCE REQUESTED (Rs.)</span><span id="adv-grand-total">₹0</span></div>
+            <aside class="aef-side">
+              <section class="aef-card aef-summary">
+                <div class="aef-section-title">Advance Requested</div>
+                <div class="detail-row"><span class="detail-label">1. Out-station Travelling</span><span class="detail-value" id="adv-sum-1">₹0</span></div>
+                <div class="detail-row"><span class="detail-label">2. Boarding &amp; Lodging</span><span class="detail-value" id="adv-sum-2">₹0</span></div>
+                <div class="detail-row"><span class="detail-label">3. Local Travelling Allowance</span><span class="detail-value" id="adv-sum-3">₹0</span></div>
+                <div class="aef-total-bar"><span>TOTAL ADVANCE REQUESTED (Rs.)</span><span id="adv-grand-total">₹0</span></div>
+              </section>
 
-          <div class="aef-section-title">Approval</div>
-          <div class="detail-row"><span class="detail-label">Employee Signature &amp; Date</span><span class="detail-value" id="adv-appr-employee">—</span></div>
-          <div class="detail-row"><span class="detail-label">Reporting Manager Signature &amp; Date</span><span class="detail-value" id="adv-appr-manager">—</span></div>
-          <div class="detail-row"><span class="detail-label">Accounts/Finance Approval &amp; Date</span><span class="detail-value" id="adv-appr-accounts">—</span></div>
-          <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value" id="adv-status-pill">—</span></div>
-          <div id="adv-approve-actions" class="hidden" style="display:flex;gap:8px;margin-top:10px;">
-            <button class="btn-small" id="btn-adv-approve" style="border-color:var(--success);color:var(--success);">Approve</button>
-            <button class="btn-small" id="btn-adv-reject" style="border-color:var(--error);color:var(--error);">Reject</button>
+              <section class="aef-card aef-approval">
+                <div class="aef-section-title">Approval</div>
+                <div class="detail-row"><span class="detail-label">Employee Signature &amp; Date</span><span class="detail-value" id="adv-appr-employee">—</span></div>
+                <div class="detail-row"><span class="detail-label">Reporting Manager Signature &amp; Date</span><span class="detail-value" id="adv-appr-manager">—</span></div>
+                <div class="detail-row"><span class="detail-label">Accounts/Finance Approval &amp; Date</span><span class="detail-value" id="adv-appr-accounts">—</span></div>
+                <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value" id="adv-status-pill">—</span></div>
+                <div id="adv-approve-actions" class="hidden" style="display:flex;gap:8px;margin-top:10px;">
+                  <button class="btn-small" id="btn-adv-approve" style="border-color:var(--success);color:var(--success);">Approve</button>
+                  <button class="btn-small" id="btn-adv-reject" style="border-color:var(--error);color:var(--error);">Reject</button>
+                </div>
+              </section>
+
+              <p class="aef-legend">White fields with a blue edge are to be filled in for this trip; grey fields are filled in automatically. Lodging/food limits, TA, and own-vehicle rate are pulled from the Rate Master based on Designation.</p>
+            </aside>
           </div>
-
-          <p class="aef-legend">Legend: Yellow cells = fields to fill in for this trip. Lodging/food limits, TA, and own-vehicle rate are pulled automatically from the Rate Master based on Designation.</p>
         </div>
       </div>
 
-      <div class="modal-footer sticky-footer">
-        <button class="btn-small" id="btn-adv-back-to-list">Back to List</button>
+      <div class="modal-footer sticky-footer aef-footer">
+        <button class="btn-small" id="btn-adv-back-to-list">&larr; Back to List</button>
+        <span class="aef-footer-spacer"></span>
         <button class="btn-small hidden" id="btn-adv-export">Export Excel</button>
         <button class="btn-small hidden" id="btn-adv-print">Print / Save as PDF</button>
         <button class="btn-small hidden" id="btn-adv-report-pdf">Download PDF</button>
         <button class="btn-small hidden" id="btn-adv-report-print">Print Report</button>
-        <button class="btn-primary hidden" id="btn-adv-save" style="width:auto;padding:10px 20px;">Submit Request</button>
+        <button class="btn-primary hidden" id="btn-adv-save">Submit Request</button>
       </div>
     </div>
   </div>
@@ -963,6 +988,7 @@
   <!-- original application logic (unchanged except server address) -->
   <script src="assets/js/logbook-tasks.js"></script>
   <script src="assets/js/app.js"></script>
+  <script src="assets/js/adv-form.js"></script>
   <!-- PWA shell: icons, sidebar brand, install/update/offline banners, service worker -->
   <script src="assets/js/pwa.js"></script>
 </body>
