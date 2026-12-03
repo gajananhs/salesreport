@@ -2179,16 +2179,46 @@
       });
     }).catch(function () { return false; });
   }
+  // The popup's markup is in index.html. Right after a deploy a browser can
+  // still run this app.js with an older cached index.html that has no popup,
+  // so nothing here touches it at load time: it is looked up when needed,
+  // created with the same content if it is missing, and wired once.
+  function advPendingPopupEl() {
+    var el = $("adv-pending-popup");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "adv-pending-popup";
+      el.className = "hidden";
+      el.setAttribute("role", "alertdialog");
+      el.setAttribute("aria-modal", "true");
+      el.setAttribute("aria-labelledby", "adv-pending-title");
+      el.setAttribute("aria-describedby", "adv-pending-msg adv-pending-note");
+      // inline layout only for this fallback, in case the matching adv-form.css isn't loaded yet either
+      el.style.cssText = "position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(11,20,36,.5);";
+      el.innerHTML = '<div class="aef-popup-card" style="background:#fff;border-radius:14px;padding:22px;max-width:440px;width:100%;box-sizing:border-box;text-align:center;">' +
+        '<div class="aef-popup-icon" aria-hidden="true">⏳</div>' +
+        '<h3 id="adv-pending-title">Pending Expense Request</h3>' +
+        '<p id="adv-pending-msg">You already have a pending Advance Expense Request. Please wait until your existing request is cleared before submitting a new one.</p>' +
+        '<p class="aef-popup-note" id="adv-pending-note">You cannot submit another Advance Expense Request while your previous request is pending.</p>' +
+        '<div class="aef-popup-actions"><button type="button" class="btn-primary" id="btn-adv-pending-ok">OK</button></div></div>';
+      ($("sr-screen") || document.body).appendChild(el);
+    }
+    if (!el.getAttribute("data-wired")) {
+      el.setAttribute("data-wired", "1");
+      $("btn-adv-pending-ok").addEventListener("click", closeAdvPendingPopup);
+    }
+    return el;
+  }
   function showAdvPendingPopup() {
-    $("adv-pending-popup").classList.remove("hidden");
+    advPendingPopupEl().classList.remove("hidden");
     $("btn-adv-pending-ok").focus();
   }
   function closeAdvPendingPopup() {
-    if ($("adv-pending-popup").classList.contains("hidden")) return;
-    $("adv-pending-popup").classList.add("hidden");
+    var el = $("adv-pending-popup");
+    if (!el || el.classList.contains("hidden")) return;
+    el.classList.add("hidden");
     $("btn-adv-save").focus();
   }
-  $("btn-adv-pending-ok").addEventListener("click", closeAdvPendingPopup);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeAdvPendingPopup(); });
 
   $("btn-adv-approve").addEventListener("click", function () { decideAdvRequest("approved"); });
