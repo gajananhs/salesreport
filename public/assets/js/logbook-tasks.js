@@ -382,6 +382,13 @@
     return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
   }
   function money(v) { return "\u20B9" + (Number(v) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 }); }
+  // "2026-12-01" -> "01 Dec 2026"; with time: "2026-12-02 11:15:00" -> "02 Dec 2026, 11:15". Anything else as given.
+  function taDate(v, withTime) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(v || ""));
+    if (!m || +m[2] < 1 || +m[2] > 12) return v ? String(v) : "";
+    var d = m[3] + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[+m[2] - 1] + " " + m[1];
+    return withTime && m[4] ? d + ", " + m[4] + ":" + m[5] : d;
+  }
   function srApi(path, body) {
     var opts = { headers: { "X-Session-Token": read("sr_token") || "", "Content-Type": "application/json" } };
     if (body) { opts.method = "POST"; opts.body = JSON.stringify(body); }
@@ -400,6 +407,59 @@
     "#sr-team-exp .te-approve{border-color:var(--ok,#2F7A4F) !important; color:var(--ok,#2F7A4F) !important;}" +
     "#sr-team-exp .te-reject{border-color:var(--red,#B85450) !important; color:var(--red,#B85450) !important;}" +
     "#sr-team-exp .section-title{display:flex; gap:8px; align-items:center; flex-wrap:wrap;}" +
+    // Advance expense requests: the request cards (scoped to #sr-ta-list)
+    "#sr-ta-list{container-type:inline-size;}" +
+    "#sr-ta-list.record-list:has(> .ta-card){border:none; background:transparent; padding:0; gap:10px;}" +
+    "#sr-ta-list > .ta-card{position:relative; background:#fff; border:1px solid #dde4ee; border-left:4px solid var(--tc); border-radius:12px; padding:10px 14px 10px 16px; margin:0; --tc:#d97706;" +
+      " box-shadow:0 1px 2px rgba(15,39,71,.04); transition:border-color .15s, box-shadow .15s;}" +
+    "#sr-ta-list > .ta-card:last-child{border-bottom:1px solid #dde4ee;}" +
+    "#sr-ta-list > .ta-card:hover{border-color:#c3cfe0; border-left-color:var(--tc); box-shadow:0 3px 10px rgba(15,39,71,.08);}" +
+    "#sr-ta-list .ta-t-warn{--tc:#d97706; --tb:#fef5e7; --tx:#9a5b00;} #sr-ta-list .ta-t-ok{--tc:#16a34a; --tb:#e9f7ee; --tx:#15803d;}" +
+    "#sr-ta-list .ta-t-paid{--tc:#15803d; --tb:#e3f4e9; --tx:#166534;} #sr-ta-list .ta-t-bad{--tc:#dc2626; --tb:#fdeeee; --tx:#b91c1c;}" +
+    "#sr-ta-list .ta-head{display:flex; justify-content:space-between; align-items:flex-start; gap:6px 14px; flex-wrap:wrap;}" +
+    "#sr-ta-list .ta-who{display:flex; align-items:baseline; gap:4px 10px; flex-wrap:wrap; min-width:0;}" +
+    "#sr-ta-list .ta-no{font-family:'IBM Plex Mono',ui-monospace,Consolas,monospace; font-size:14.5px; font-weight:600; color:#0f2747; letter-spacing:.01em;}" +
+    "#sr-ta-list .ta-emp{font-size:14.5px; font-weight:700; color:#1e293b; padding-left:10px; border-left:1px solid #d5dde8;}" +
+    "#sr-ta-list .ta-sum{display:flex; align-items:center; gap:10px; margin-left:auto;}" +
+    "#sr-ta-list .ta-badge{display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; line-height:1.4; background:var(--tb); color:var(--tx); white-space:nowrap;}" +
+    "#sr-ta-list .ta-amt{font-size:17px; font-weight:700; color:#0f2747; font-variant-numeric:tabular-nums; white-space:nowrap;}" +
+    "#sr-ta-list .ta-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 16px; margin-top:8px; padding-top:8px; border-top:1px solid #eef2f7;}" +
+    "#sr-ta-list .ta-purpose{grid-column:1/-1;}" +
+    "#sr-ta-list .ta-f{display:flex; flex-direction:column; min-width:0;}" +
+    "#sr-ta-list .ta-k{font-size:10.5px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:.05em; line-height:1.3;}" +
+    "#sr-ta-list .ta-v{font-size:13.5px; font-weight:600; color:#1e293b; line-height:1.35; overflow-wrap:anywhere;}" +
+    "#sr-ta-list .ta-row{display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin-top:8px;}" +
+    "#sr-ta-list .ta-appr{display:flex; align-items:center; flex-wrap:wrap; gap:6px;}" +
+    "#sr-ta-list .ta-appr-k{font-size:10.5px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:.05em; margin-right:2px;}" +
+    "#sr-ta-list .ta-ap{display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:12.5px; color:#334155; background:#fff; border:1px solid #e2e8f0; border-radius:999px; padding:1px 9px 1px 7px; line-height:1.6;}" +
+    "#sr-ta-list .ta-ap i{width:8px; height:8px; border-radius:50%; background:#d97706; flex:none;}" +
+    "#sr-ta-list .ta-ap b{font-weight:700; color:#1e293b;}" +
+    "#sr-ta-list .ta-opt{color:#64748b;}" +
+    "#sr-ta-list .ta-dec{font-weight:700;}" +
+    "#sr-ta-list .ta-at{color:#64748b;}" +
+    "#sr-ta-list .ta-ap-ok i{background:#16a34a;} #sr-ta-list .ta-ap-ok .ta-dec{color:#15803d;}" +
+    "#sr-ta-list .ta-ap-warn .ta-dec{color:#b45309;}" +
+    "#sr-ta-list .ta-ap-bad i{background:#dc2626;} #sr-ta-list .ta-ap-bad .ta-dec{color:#b91c1c;}" +
+    "#sr-ta-list .ta-foot{display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-left:auto;}" +
+    "#sr-ta-list .ta-foot .te-actions{margin:0;}" +
+    "#sr-ta-list .ta-foot .te-adv-meta{margin:0; flex-basis:100%; text-align:right; font-size:12px; color:#64748b;}" +
+    "#sr-ta-list .ta-foot .btn-small{display:inline-flex; align-items:center; height:30px; padding:0 12px; border-radius:8px; font-size:12.5px; font-weight:600;" +
+      " background:#fff; color:#1d4ed8; border:1px solid #c7d7f3; cursor:pointer; transition:background .15s, border-color .15s; white-space:nowrap;}" +
+    "#sr-ta-list .ta-foot .btn-small:hover{background:#eef4fd; border-color:#1d4ed8;}" +
+    "#sr-ta-list .ta-foot .btn-small:disabled{opacity:.6; cursor:default;}" +
+    "#sr-ta-list .ta-foot .te-approve{background:#15803d !important; color:#fff !important; border-color:#15803d !important;}" +
+    "#sr-ta-list .ta-foot .te-approve:hover{background:#166534 !important;}" +
+    "#sr-ta-list .ta-foot .te-reject{background:#fff !important; color:#b91c1c !important; border-color:#f1b7b7 !important;}" +
+    "#sr-ta-list .ta-foot .te-reject:hover{background:#fdeeee !important; border-color:#b91c1c !important;}" +
+    "#sr-ta-list .ta-foot [data-ta-form]{background:#1d4ed8; color:#fff; border-color:#1d4ed8;}" +
+    "#sr-ta-list .ta-foot [data-ta-form]:hover{background:#1e40af; border-color:#1e40af;}" +
+    "#sr-ta-list .ta-foot [data-ta-bill-remind]{color:#b45309; border-color:#f3d59f;}" +
+    "#sr-ta-list .ta-foot [data-ta-bill-remind]:hover{background:#fef5e7; border-color:#b45309;}" +
+    "@container (min-width:560px){#sr-ta-list .ta-grid{grid-template-columns:repeat(4,minmax(0,1fr));}}" +
+    "@container (min-width:900px){#sr-ta-list .ta-grid{grid-template-columns:minmax(0,2.4fr) repeat(4,minmax(0,1fr));} #sr-ta-list .ta-purpose{grid-column:auto;}}" +
+    "@container (max-width:420px){#sr-ta-list .ta-sum{width:100%; justify-content:space-between; margin-left:0;} #sr-ta-list .ta-emp{padding-left:0; border-left:none;}" +
+      " #sr-ta-list .ta-foot{margin-left:0; justify-content:flex-start;} #sr-ta-list .ta-foot .te-adv-meta{text-align:left;}" +
+      " #sr-ta-list .ta-appr{width:100%;} #sr-ta-list .ta-appr-k{flex-basis:100%;} #sr-ta-list .ta-ap{width:100%; border-radius:8px; padding:3px 9px 3px 8px;}}" +
     // Advance expense requests: status as colour-coded buttons (the <select> stays hidden as the state)
     "#sr-ta-statusbar{display:flex; gap:8px; flex-wrap:wrap; margin:2px 0 14px;}" +
     "#sr-ta-statusbar .sr-st{--c:#0f2747; --bg:#eef2f8; --bd:#cfd8e6; display:inline-flex; align-items:center; gap:7px; height:36px; padding:0 14px;" +
@@ -733,21 +793,30 @@
       if (!rows.length) { list.innerHTML = '<p class="empty-note">No advance requests match this filter.</p>'; return; }
       list.innerHTML = rows.map(function (r) {
         var a = r.approval || {};
+        // Card: header (request, employee, status, amount) · trip grid · approvals · actions.
+        var tone = a.paid ? "paid" : (a.final_status === "fully_approved" || a.final_status === "legacy_approved") ? "ok" :
+          (r.status === "rejected" || a.final_status === "rejected") ? "bad" : "warn";
+        var field = function (k, v, cls) {
+          return '<div class="ta-f' + (cls ? " " + cls : "") + '"><span class="ta-k">' + k + '</span><span class="ta-v">' + (v ? esc(v) : "\u2014") + "</span></div>";
+        };
         var slots = (a.approvals || []).map(function (x) {
           var d = x.decision || "pending";
-          return esc(x.label) + (x.required ? "" : " (optional)") + ": " + esc(d === "pending" ? "Pending" : d.charAt(0).toUpperCase() + d.slice(1) + (x.at ? " " + x.at : ""));
-        }).join(" \u00B7 ");
-        var cls = a.paid || a.final_status === "fully_approved" ? " green" : (r.status === "rejected" ? " st-rejected" : " st-submitted");
-        return '<div class="record-card">' +
-          '<div class="rc-top"><span>' + esc(r.request_no) + " \u2014 " + esc(r.employee_name) + "</span><span>" + money(r.total_advance_requested) + "</span></div>" +
-          '<div class="rc-sub">' + esc(r.purpose_of_travel || "") + " \u00B7 " + esc(r.travel_from || "") + " \u2192 " + esc(r.travel_to || "") +
-            " \u00B7 " + esc(r.date_from) + " to " + esc(r.date_to) + "</div>" +
-          '<div class="rc-badges"><span class="badge' + cls + '">' + esc(a.final_label || r.status) + "</span></div>" +
-          (slots ? '<div class="te-adv-meta">' + slots + "</div>" : "") +
-          (a.can_approve || a.can_reject ? '<div class="te-actions">' +
+          return '<span class="ta-ap ta-ap-' + (d === "approved" ? "ok" : d === "rejected" ? "bad" : "warn") + '"><i></i><b>' + esc(x.label) + "</b>" +
+            (x.required ? "" : '<span class="ta-opt">(optional)</span>') +
+            '<span class="ta-dec">' + esc(d === "pending" ? "Pending" : d.charAt(0).toUpperCase() + d.slice(1)) + "</span>" +
+            (d !== "pending" && x.at ? '<span class="ta-at">' + esc(taDate(x.at, true)) + "</span>" : "") + "</span>";
+        }).join("");
+        var actions = (a.can_approve || a.can_reject ? '<div class="te-actions">' +
             (a.can_approve ? '<button type="button" class="btn-small te-approve" data-ta-approve="' + r.id + '">Approve as ' + esc(a.my_slot_label || "") + "</button>" : "") +
             (a.can_reject ? '<button type="button" class="btn-small te-reject" data-ta-reject="' + r.id + '">Reject</button>' : "") + "</div>" : "") +
-          (a.paid ? paidBillsActions(r, sum) : "") +
+          (a.paid ? paidBillsActions(r, sum) : "");
+        return '<div class="record-card ta-card ta-t-' + tone + '">' +
+          '<div class="ta-head"><div class="ta-who"><span class="ta-no">' + esc(r.request_no) + '</span><span class="ta-emp">' + esc(r.employee_name) + "</span></div>" +
+            '<div class="ta-sum"><span class="ta-badge">' + esc(a.final_label || r.status) + '</span><span class="ta-amt">' + money(r.total_advance_requested) + "</span></div></div>" +
+          '<div class="ta-grid">' + field("Purpose of travel", r.purpose_of_travel, "ta-purpose") + field("From", r.travel_from) + field("To", r.travel_to) +
+            field("Start date", taDate(r.date_from)) + field("End date", taDate(r.date_to)) + "</div>" +
+          (slots || actions ? '<div class="ta-row">' + (slots ? '<div class="ta-appr"><span class="ta-appr-k">Approvals</span>' + slots + "</div>" : "") +
+            (actions ? '<div class="ta-foot">' + actions + "</div>" : "") + "</div>" : "") +
           "</div>";
       }).join("");
       list.querySelectorAll("[data-ta-bills]").forEach(function (btn) {
