@@ -2150,14 +2150,46 @@
 
     var btn = this;
     btn.disabled = true;
-    apiUpload(advEditingId ? "update_advance_request.php" : "add_advance_request.php", fd).then(function (data) {
-      toast("Advance Expense Request " + (advEditingId ? "updated" : "submitted") + " \u2713 Total: " + money(data.total_advance_requested));
-      loadMyAdvanceRequestOptions();
-      showAdvListView();
-    }).catch(function (err) {
-      $("adv-form-error").textContent = err.message;
+    advHasPendingRequest(!advEditingId).then(function (pending) {
+      if (pending) { showAdvPendingPopup(); return; }
+      return apiUpload(advEditingId ? "update_advance_request.php" : "add_advance_request.php", fd).then(function (data) {
+        toast("Advance Expense Request " + (advEditingId ? "updated" : "submitted") + " \u2713 Total: " + money(data.total_advance_requested));
+        loadMyAdvanceRequestOptions();
+        showAdvListView();
+      }).catch(function (err) {
+        if (!advEditingId && ADV_PENDING_ERROR.test(err.message || "")) { showAdvPendingPopup(); return; }
+        $("adv-form-error").textContent = err.message;
+      });
     }).then(function () { btn.disabled = false; });
   });
+
+  // One pending Advance Expense Request per user at a time. A NEW request is
+  // not sent while one of the user's own requests still has status "pending"
+  // (approved / rejected ones never block; editing the pending one is allowed).
+  // get_advance_requests.php without parameters returns the user's own
+  // requests; it is read again at the click so the answer is current. If that
+  // read fails, the request goes ahead and the server decides.
+  var ADV_PENDING_ERROR = /already have a pending Advance Expense Request/i;
+  function advHasPendingRequest(isNew) {
+    if (!isNew) return Promise.resolve(false);
+    var me = state.user ? Number(state.user.id) : 0;
+    return api("get_advance_requests.php").then(function (data) {
+      return (data.requests || []).some(function (r) {
+        return r.status === "pending" && (r.user_id == null || Number(r.user_id) === me);
+      });
+    }).catch(function () { return false; });
+  }
+  function showAdvPendingPopup() {
+    $("adv-pending-popup").classList.remove("hidden");
+    $("btn-adv-pending-ok").focus();
+  }
+  function closeAdvPendingPopup() {
+    if ($("adv-pending-popup").classList.contains("hidden")) return;
+    $("adv-pending-popup").classList.add("hidden");
+    $("btn-adv-save").focus();
+  }
+  $("btn-adv-pending-ok").addEventListener("click", closeAdvPendingPopup);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeAdvPendingPopup(); });
 
   $("btn-adv-approve").addEventListener("click", function () { decideAdvRequest("approved"); });
   $("btn-adv-reject").addEventListener("click", function () { decideAdvRequest("rejected"); });
