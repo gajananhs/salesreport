@@ -235,9 +235,20 @@
 #adv-pending-popup .aef-popup-actions .btn-primary{width:auto; min-width:120px; height:40px; margin:0; padding:0 28px; border-radius:8px;
   font-size:14.5px; font-weight:700; box-shadow:0 2px 8px rgba(15,45,92,.22); cursor:pointer;}
 #adv-pending-popup .aef-popup-actions .btn-primary:hover{background:var(--deep-2);}
+/* "Remind Admin" next to OK, and the line that reports the reminder's result */
+#adv-pending-popup .aef-popup-actions{gap:10px; flex-wrap:wrap;}
+#adv-pending-popup .aef-popup-remind{min-width:120px; height:40px; margin:0; padding:0 20px; border-radius:8px; cursor:pointer;
+  background:#fff; border:1.5px solid var(--deep,#0F2D5C); color:var(--deep,#0F2D5C); font:inherit; font-size:14.5px; font-weight:700;}
+#adv-pending-popup .aef-popup-remind:hover:not(:disabled){background:#F3F6FB;}
+#adv-pending-popup .aef-popup-remind:disabled{opacity:.6; cursor:default;}
+#adv-pending-popup .aef-popup-status{margin-top:12px; padding:8px 12px; border-radius:8px; font-size:13.5px; font-weight:600;}
+#adv-pending-popup .aef-popup-status.hidden{display:none;}
+#adv-pending-popup .aef-popup-status-ok{background:#E7F6EC; color:#1E6B3A; border:1px solid #BFE5CB;}
+#adv-pending-popup .aef-popup-status-err{background:#FDECEC; color:#9B1C1C; border:1px solid #F5C2C2;}
 @keyframes aefFade{from{opacity:0;} to{opacity:1;}}
 @media (max-width:480px){
   #adv-pending-popup .aef-popup-card{padding:18px 16px 14px;}
   #adv-pending-popup h3{font-size:17.5px;}
-  #adv-pending-popup .aef-popup-actions .btn-primary{width:100%; height:44px;}
+  #adv-pending-popup .aef-popup-actions .btn-primary,
+  #adv-pending-popup .aef-popup-remind{width:100%; height:44px;}
 }

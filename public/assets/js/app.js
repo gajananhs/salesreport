@@ -1476,6 +1476,7 @@
       (a.can_approve ? '<button class="btn-small" data-adv-approve="' + r.id + '" style="border-color:var(--success);color:var(--success);">Approve as ' + esc(a.my_slot_label || "") + "</button>" : "") +
       (a.can_mark_paid ? '<button class="btn-small" data-adv-pay="' + r.id + '" style="border-color:var(--success);color:var(--success);">Mark as Paid</button>' : "") +
       (r.status === "pending" && !showEmployee ? '<button class="btn-small" data-adv-edit="' + r.id + '">Edit</button>' : "") +
+      (advIsOwnPending(r) && !showEmployee ? '<button class="btn-small" data-adv-remind="' + r.id + '" title="Email the approvers a reminder about this pending request">Remind</button>' : "") +
       '<button class="btn-small" data-adv-export="' + r.id + '" title="Tally-style Ledger Account of this employee">Export Excel</button>' +
       '<button class="btn-small" data-adv-export-form="' + r.id + '">Export Form</button>' +
       '<button class="btn-small" data-adv-report-pdf="' + r.id + '">Download PDF</button>' +
@@ -1489,6 +1490,11 @@
     });
     list.querySelectorAll("[data-adv-edit]").forEach(function (btn) {
       btn.addEventListener("click", function () { openAdvForm(Number(btn.dataset.advEdit), true); });
+    });
+    list.querySelectorAll("[data-adv-remind]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        sendAdvReminder(Number(btn.dataset.advRemind), btn).then(function (msg) { toast(msg); });
+      });
     });
     list.querySelectorAll("[data-adv-export]").forEach(function (btn) {
       btn.addEventListener("click", function () { exportEmployeeLedger(Number(btn.dataset.advExport)); });
@@ -2151,7 +2157,7 @@
     var btn = this;
     btn.disabled = true;
     advHasPendingRequest(!advEditingId).then(function (pending) {
-      if (pending) { showAdvPendingPopup(); return; }
+      if (pending) { showAdvPendingPopup(pending); return; }
       return apiUpload(advEditingId ? "update_advance_request.php" : "add_advance_request.php", fd).then(function (data) {
         toast("Advance Expense Request " + (advEditingId ? "updated" : "submitted") + " \u2713 Total: " + money(data.total_advance_requested));
         loadMyAdvanceRequestOptions();
@@ -2174,10 +2180,41 @@
     if (!isNew) return Promise.resolve(false);
     var me = state.user ? Number(state.user.id) : 0;
     return api("get_advance_requests.php").then(function (data) {
-      return (data.requests || []).some(function (r) {
+      return (data.requests || []).filter(function (r) {
         return r.status === "pending" && (r.user_id == null || Number(r.user_id) === me);
-      });
+      })[0] || null;
     }).catch(function () { return false; });
+  }
+  function advIsOwnPending(r) {
+    var me = state.user ? Number(state.user.id) : 0;
+    return r.status === "pending" && (r.user_id == null || Number(r.user_id) === me);
+  }
+
+  // "Remind Admin" / "Remind": asks the server to email the approvers about
+  // one of the user's own pending requests again. The server checks the
+  // session, that the request is the user's and still pending, and allows one
+  // reminder per request every 2 minutes; nothing about the request changes.
+  // While a reminder is on its way its button is disabled and further clicks
+  // are ignored. Resolves with the message to show.
+  var ADV_REMIND_OK = "Reminder sent successfully to the admin.";
+  var ADV_REMIND_FAIL = "Unable to send the reminder. Please try again later.";
+  var ADV_REMIND_SERVER_MSG = /reminder for this request was sent a moment ago|reminders can only be sent for pending|only send reminders for your own/i;
+  var advRemindBusy = {};
+  function sendAdvReminder(id, btn) {
+    if (!id || advRemindBusy[id]) return new Promise(function () {});   // already sending: nothing more to show
+    advRemindBusy[id] = true;
+    var label = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "Sending\u2026"; }
+    return api("remind_advance_request.php", { method: "POST", body: { id: id } }).then(function () {
+      return ADV_REMIND_OK;
+    }, function (err) {
+      var m = (err && err.message) || "";
+      return ADV_REMIND_SERVER_MSG.test(m) ? m : ADV_REMIND_FAIL;
+    }).then(function (msg) {
+      delete advRemindBusy[id];
+      if (btn) { btn.disabled = false; btn.textContent = label; }
+      return msg;
+    });
   }
   // The popup's markup is in index.html. Right after a deploy a browser can
   // still run this app.js with an older cached index.html that has no popup,
@@ -2203,15 +2240,57 @@
         '<div class="aef-popup-actions"><button type="button" class="btn-primary" id="btn-adv-pending-ok">OK</button></div></div>';
       ($("sr-screen") || document.body).appendChild(el);
     }
+    if (!$("btn-adv-pending-remind")) {
+      var actions = el.querySelector(".aef-popup-actions");
+      var status = document.createElement("p");
+      status.id = "adv-pending-status";
+      status.className = "aef-popup-status hidden";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      actions.parentNode.insertBefore(status, actions);
+      var remind = document.createElement("button");
+      remind.type = "button";
+      remind.id = "btn-adv-pending-remind";
+      remind.className = "aef-popup-remind";
+      remind.textContent = "Remind Admin";
+      actions.insertBefore(remind, actions.firstChild);
+    }
     if (!el.getAttribute("data-wired")) {
       el.setAttribute("data-wired", "1");
       $("btn-adv-pending-ok").addEventListener("click", closeAdvPendingPopup);
+      $("btn-adv-pending-remind").addEventListener("click", remindFromAdvPendingPopup);
     }
     return el;
   }
-  function showAdvPendingPopup() {
+  var advPendingRequestId = null;
+  function showAdvPendingPopup(pending) {
+    advPendingRequestId = pending && pending.id ? Number(pending.id) : null;
     advPendingPopupEl().classList.remove("hidden");
+    setAdvPendingStatus("", false);
     $("btn-adv-pending-ok").focus();
+  }
+  function setAdvPendingStatus(msg, ok) {
+    var st = $("adv-pending-status");
+    if (!st) return;
+    st.textContent = msg;
+    st.classList.toggle("hidden", !msg);
+    st.classList.toggle("aef-popup-status-ok", !!ok);
+    st.classList.toggle("aef-popup-status-err", !!msg && !ok);
+  }
+  function remindFromAdvPendingPopup() {
+    var btn = $("btn-adv-pending-remind");
+    if (btn.disabled) return;
+    setAdvPendingStatus("", false);
+    // Popup opened from the server's refusal: find the pending request now.
+    var find = advPendingRequestId ? Promise.resolve(advPendingRequestId)
+      : advHasPendingRequest(true).then(function (p) { return p && p.id ? Number(p.id) : null; });
+    btn.disabled = true;
+    find.then(function (id) {
+      btn.disabled = false;
+      if (!id) return ADV_REMIND_FAIL;
+      advPendingRequestId = id;
+      return sendAdvReminder(id, btn);
+    }).then(function (msg) { setAdvPendingStatus(msg, msg === ADV_REMIND_OK); });
   }
   function closeAdvPendingPopup() {
     var el = $("adv-pending-popup");
