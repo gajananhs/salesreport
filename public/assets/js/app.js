@@ -384,6 +384,15 @@
     });
   }
   var payQueue = [];
+  // Payments to Make list: newest request first, by when it was submitted
+  // (created_at, "YYYY-MM-DD HH:MM:SS"); same time → higher id first.
+  function newestFirst(rows) {
+    return rows.slice().sort(function (a, b) {
+      var ta = String(a.created_at || ""), tb = String(b.created_at || "");
+      if (ta !== tb) return ta < tb ? 1 : -1;
+      return (Number(b.id) || 0) - (Number(a.id) || 0);
+    });
+  }
   function loadPaymentQueue() {
     api("get_payment_queue.php").then(function (d) {
       payQueue = d.to_pay.concat(d.paid);
@@ -391,7 +400,7 @@
       $("home-pay-summary").textContent = d.to_pay.length
         ? d.to_pay.length + " approved request" + (d.to_pay.length === 1 ? "" : "s") + " to pay \u00B7 " + money(d.total_due)
         : "Nothing to pay right now \u2014 requests appear here as soon as Gajanan approves them.";
-      $("home-pay-list").innerHTML = d.to_pay.map(function (r) { return payCardHtml(r, true); }).join("");
+      $("home-pay-list").innerHTML = newestFirst(d.to_pay).map(function (r) { return payCardHtml(r, true); }).join("");
       $("home-paid-wrap").classList.toggle("hidden", !d.paid.length);
       $("home-paid-list").innerHTML = d.paid.map(function (r) { return payCardHtml(r, false); }).join("");
     }).catch(function () { $("home-pay-card").classList.add("hidden"); });
