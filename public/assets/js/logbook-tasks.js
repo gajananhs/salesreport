@@ -594,6 +594,17 @@
   // ---- Expenses tab: Advance Expense Requests with Approve / Reject ----
   // Everyone's requests (none waiting for approval may be hidden); the
   // Employee list narrows it to one person.
+  // "View All Bills" on a paid request: bills the employee uploaded after
+  // payment (assets/js/paid-bills.js; loaded here if the page lacks it).
+  function openPaidBills(id) {
+    if (window.SRPaidBills) { window.SRPaidBills.open(id); return; }
+    var sc = document.createElement("script");
+    sc.src = "assets/js/paid-bills.js";
+    sc.onload = function () { if (window.SRPaidBills) window.SRPaidBills.open(id); };
+    sc.onerror = function () { window.alert("Could not open the bills. Please reload the app."); };
+    document.head.appendChild(sc);
+  }
+
   var taLoading = 0;
   function loadTeamAdvances() {
     var list = document.getElementById("sr-ta-list");
@@ -629,8 +640,12 @@
           (a.can_approve || a.can_reject ? '<div class="te-actions">' +
             (a.can_approve ? '<button type="button" class="btn-small te-approve" data-ta-approve="' + r.id + '">Approve as ' + esc(a.my_slot_label || "") + "</button>" : "") +
             (a.can_reject ? '<button type="button" class="btn-small te-reject" data-ta-reject="' + r.id + '">Reject</button>' : "") + "</div>" : "") +
+          (a.paid ? '<div class="te-actions"><button type="button" class="btn-small" data-ta-bills="' + r.id + '">View All Bills</button></div>' : "") +
           "</div>";
       }).join("");
+      list.querySelectorAll("[data-ta-bills]").forEach(function (btn) {
+        btn.addEventListener("click", function () { openPaidBills(Number(btn.getAttribute("data-ta-bills"))); });
+      });
       list.querySelectorAll("[data-ta-approve],[data-ta-reject]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           var approve = btn.hasAttribute("data-ta-approve");

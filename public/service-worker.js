@@ -33,6 +33,7 @@ const PRECACHE = [
   './assets/js/logbook-tasks.js',
   './assets/js/app.js',
   './assets/js/adv-form.js',
+  './assets/js/paid-bills.js',
   './assets/js/pwa.js',
   './assets/icons/apple-touch-icon.png',
   './assets/icons/favicon-16.png',

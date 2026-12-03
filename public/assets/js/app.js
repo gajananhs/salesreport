@@ -356,6 +356,7 @@
       '<button class="btn-small" data-pay-form="' + r.id + '" style="margin-top:0;">Export Form</button>' +
       '<button class="btn-small" data-pay-hist="' + r.id + '" style="margin-top:0;">History</button>' +
       (withPayBtn ? '<button class="btn-small" data-pay-open="' + r.id + '" style="margin-top:0;border-color:var(--success);color:var(--success);">Mark as Paid</button>' : "") +
+      (paid ? '<button class="btn-small" data-pay-bills="' + r.id + '" style="margin-top:0;">View All Bills</button>' : "") +
       '</div><div class="pay-editor hidden" id="pay-ed-' + r.id + '"></div>' +
       '<div class="rc-status-note hidden" id="pay-hist-' + r.id + '" style="margin-top:8px;">' + historyHtml(r) + "</div></div>";
   }
@@ -406,8 +407,9 @@
     }).catch(function () { $("home-pay-card").classList.add("hidden"); });
   }
   $("home-pay-card").addEventListener("click", function (e) {
-    var b = e.target.closest("[data-pay-open],[data-pay-view],[data-pay-form],[data-pay-hist]");
+    var b = e.target.closest("[data-pay-open],[data-pay-view],[data-pay-form],[data-pay-hist],[data-pay-bills]");
     if (!b) return;
+    if (b.dataset.payBills) { openPaidBills(Number(b.dataset.payBills)); return; }
     if (b.dataset.payHist) { $("pay-hist-" + b.dataset.payHist).classList.toggle("hidden"); return; }
     if (b.dataset.payForm) { exportAdvanceRequest(Number(b.dataset.payForm)); return; }
     if (b.dataset.payView) { openAdvanceHub(); openAdvForm(Number(b.dataset.payView), false); return; }
@@ -1486,6 +1488,7 @@
       (a.can_mark_paid ? '<button class="btn-small" data-adv-pay="' + r.id + '" style="border-color:var(--success);color:var(--success);">Mark as Paid</button>' : "") +
       (r.status === "pending" && !showEmployee ? '<button class="btn-small" data-adv-edit="' + r.id + '">Edit</button>' : "") +
       (advIsOwnPending(r) && !showEmployee ? '<button class="btn-small" data-adv-remind="' + r.id + '" title="Email the approvers a reminder about this pending request">Remind</button>' : "") +
+      (advIsOwnPaid(r) && !showEmployee ? '<button class="btn-small" data-adv-bills="' + r.id + '" title="Upload the actual expense bills for this paid request">Upload Bills</button>' : "") +
       '<button class="btn-small" data-adv-export="' + r.id + '" title="Tally-style Ledger Account of this employee">Export Excel</button>' +
       '<button class="btn-small" data-adv-export-form="' + r.id + '">Export Form</button>' +
       '<button class="btn-small" data-adv-report-pdf="' + r.id + '">Download PDF</button>' +
@@ -1504,6 +1507,9 @@
       btn.addEventListener("click", function () {
         sendAdvReminder(Number(btn.dataset.advRemind), btn).then(function (msg) { toast(msg); });
       });
+    });
+    list.querySelectorAll("[data-adv-bills]").forEach(function (btn) {
+      btn.addEventListener("click", function () { openPaidBills(Number(btn.dataset.advBills)); });
     });
     list.querySelectorAll("[data-adv-export]").forEach(function (btn) {
       btn.addEventListener("click", function () { exportEmployeeLedger(Number(btn.dataset.advExport)); });
@@ -2194,6 +2200,21 @@
       })[0] || null;
     }).catch(function () { return false; });
   }
+  // Expense bills uploaded after payment (assets/js/paid-bills.js). Loads the
+  // script itself when an older cached page does not include it.
+  function advIsOwnPaid(r) {
+    var me = state.user ? Number(state.user.id) : 0;
+    return !!(r.approval && r.approval.paid) && (r.user_id == null || Number(r.user_id) === me);
+  }
+  function openPaidBills(id) {
+    if (window.SRPaidBills) { window.SRPaidBills.open(id); return; }
+    var sc = document.createElement("script");
+    sc.src = "assets/js/paid-bills.js";
+    sc.onload = function () { if (window.SRPaidBills) window.SRPaidBills.open(id); };
+    sc.onerror = function () { toast("Could not open the bills. Please reload the app."); };
+    document.head.appendChild(sc);
+  }
+
   function advIsOwnPending(r) {
     var me = state.user ? Number(state.user.id) : 0;
     return r.status === "pending" && (r.user_id == null || Number(r.user_id) === me);
