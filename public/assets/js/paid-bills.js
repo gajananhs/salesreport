@@ -44,6 +44,16 @@
     "#pb-modal .pb-row-err{color:var(--red,#B85450);font-size:12.5px;margin:6px 0 0;}" +
     "#pb-modal .pb-row-ok{color:var(--ok,#2F7A4F);font-size:12.5px;margin:6px 0 0;}" +
     "#pb-modal .pb-msg{font-size:13px;margin:8px 0 0;}" +
+    "#pb-modal .pb-fileitem{border-top:1px dashed var(--line,#dbe3ea);margin-top:8px;padding-top:6px;}" +
+    "#pb-modal .pb-sel{margin-top:6px;}" +
+    "#pb-modal .pb-sel-head{font-size:12.5px;font-weight:600;margin:2px 0 4px;}" +
+    "#pb-modal .pb-sel-item{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;padding:5px 8px;border:1px solid var(--line,#dbe3ea);border-radius:8px;margin-bottom:4px;}" +
+    "#pb-modal .pb-sel-item .btn-small{margin-top:0;padding:3px 8px;}" +
+    "#pb-modal .pb-sel-name{word-break:break-all;}" +
+    "#pb-modal .pb-sel-size{color:var(--muted,#5b6b7f);}" +
+    "#pb-modal .pb-st{font-weight:600;}#pb-modal .pb-st.ok{color:var(--ok,#2F7A4F);}#pb-modal .pb-st.err{color:var(--red,#B85450);}" +
+    "#pb-modal .pb-prog{height:8px;background:var(--line,#dbe3ea);border-radius:6px;overflow:hidden;margin-top:8px;}" +
+    "#pb-modal .pb-prog-bar{height:100%;width:0;background:var(--ok,#2F7A4F);transition:width .2s;}" +
     "#pb-modal .pb-msg.err{color:var(--red,#B85450);}" +
     "#pb-modal .pb-msg.ok{color:var(--ok,#2F7A4F);}" +
     "@media (max-width:480px){#pb-modal .pb-row .row-2{grid-template-columns:1fr;}}";
@@ -107,6 +117,7 @@
     el.querySelector("#pb-close2").addEventListener("click", close);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && el && !el.classList.contains("hidden")) close(); });
     el.querySelector("#pb-body").addEventListener("click", onBodyClick);
+    el.querySelector("#pb-body").addEventListener("change", onBodyChange);
     return el;
   }
 
@@ -144,24 +155,42 @@
     });
   }
 
-  function billHtml(b) {
+  function fileHtml(b) {
     var isPdf = b.mime_type === "application/pdf";
-    return '<div class="pb-bill" data-bill="' + b.id + '">' +
-      '<div class="pb-top"><span>' + esc(b.description) + "</span><span>" + money(b.bill_amount) + "</span></div>" +
-      '<div class="pb-meta">Bill date: ' + dmy(b.bill_date) + " · " + (isPdf ? "PDF" : "Image") + " · " + esc(b.original_name) + " (" + size(b.file_size) + ")</div>" +
-      (b.remarks ? '<div class="pb-meta">Remarks: ' + esc(b.remarks) + "</div>" : "") +
-      '<div class="pb-meta">Uploaded ' + esc(String(b.uploaded_at || "").slice(0, 16)) + "</div>" +
+    return '<div class="pb-fileitem" data-file="' + b.id + '">' +
+      '<div class="pb-meta"><strong>' + (isPdf ? "PDF" : "Image") + "</strong> · " + esc(b.original_name) + " (" + size(b.file_size) + ")</div>" +
       '<div class="pb-acts"><button type="button" class="btn-small" data-pb-preview="' + b.id + '">Preview</button>' +
       '<button type="button" class="btn-small" data-pb-download="' + b.id + '">Download</button></div>' +
       '<div class="pb-preview hidden" id="pb-prev-' + b.id + '"></div></div>';
+  }
+  // One card per bill; a bill uploaded with several files lists each file
+  // (files of one upload share "batch"; older bills have one file each).
+  function groupBills(bills) {
+    var groups = [], byKey = {};
+    bills.forEach(function (b) {
+      var k = b.batch || ("id" + b.id);
+      if (!byKey[k]) { byKey[k] = { first: b, files: [] }; groups.push(byKey[k]); }
+      byKey[k].files.push(b);
+    });
+    return groups;
+  }
+  function billHtml(g) {
+    var b = g.first, n = g.files.length;
+    return '<div class="pb-bill" data-bill="' + b.id + '">' +
+      '<div class="pb-top"><span>' + esc(b.description) + "</span><span>" + money(b.bill_amount) + "</span></div>" +
+      '<div class="pb-meta">Bill date: ' + dmy(b.bill_date) + " · " + n + " file" + (n === 1 ? "" : "s") + "</div>" +
+      (b.remarks ? '<div class="pb-meta">Remarks: ' + esc(b.remarks) + "</div>" : "") +
+      '<div class="pb-meta">Uploaded ' + esc(String(b.uploaded_at || "").slice(0, 16)) + "</div>" +
+      g.files.map(fileHtml).join("") + "</div>";
   }
 
   function rowHtml(n) {
     return '<div class="pb-row" data-row="' + n + '">' +
       '<div class="pb-row-head"><span>Bill ' + n + "</span>" +
       '<button type="button" class="btn-small" data-pb-remove="' + n + '" style="margin-top:0;">Remove</button></div>' +
-      '<label>Bill file (PDF, JPG, JPEG or PNG, up to 10 MB)</label>' +
-      '<input type="file" class="pb-file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">' +
+      '<label>Bill files (PDF, JPG, JPEG or PNG, up to 10 MB each — you can choose several)</label>' +
+      '<input type="file" class="pb-file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">' +
+      '<div class="pb-sel"></div>' +
       '<div class="row-2"><div><label>Bill amount (₹)</label><input type="number" class="pb-amt" min="0.01" step="0.01" inputmode="decimal"></div>' +
       '<div><label>Bill date</label><input type="date" class="pb-date" max="' + today() + '"></div></div>' +
       '<label>Description</label><input type="text" class="pb-desc" maxlength="255" placeholder="e.g. Hotel stay, taxi fare">' +
@@ -182,12 +211,14 @@
         '<div id="pb-rows">' + rowHtml(1) + "</div>" +
         '<div class="pb-acts"><button type="button" class="btn-small" id="pb-add">+ Add another bill</button>' +
         '<button type="button" class="btn-primary" id="pb-upload" style="width:auto;margin:0;">Upload</button></div>' +
+        '<div class="pb-prog hidden" id="pb-prog"><div class="pb-prog-bar"></div></div>' +
         '<p class="pb-msg hidden" id="pb-msg"></p>';
     }
 
-    html += '<div class="pb-sec">Uploaded bills (' + d.bills.length + ")</div>";
+    var groups = groupBills(d.bills);
+    html += '<div class="pb-sec">Uploaded bills (' + groups.length + (groups.length !== d.bills.length ? " · " + d.bills.length + " files" : "") + ")</div>";
     html += d.bills.length
-      ? d.bills.map(billHtml).join("") + '<div class="pb-total">Total of bills: ' + money(d.total) + "</div>"
+      ? groups.map(billHtml).join("") + '<div class="pb-total">Total of bills: ' + money(d.total) + "</div>"
       : '<div class="pb-empty">' + EMPTY + "</div>";
     el.querySelector("#pb-body").innerHTML = html;
     if (msg) setMsg(msg, "ok");
@@ -209,7 +240,15 @@
       return;
     }
     if (b.id === "pb-upload") { upload(b); return; }
+    if (b.hasAttribute("data-pb-unsel")) {
+      if (busy) return;
+      var r0 = b.closest(".pb-row");
+      r0._files.splice(Number(b.getAttribute("data-pb-unsel")), 1);
+      drawSel(r0);
+      return;
+    }
     if (b.hasAttribute("data-pb-remove")) {
+      if (busy) return;
       var row = b.closest(".pb-row"), rows = el.querySelectorAll("#pb-rows .pb-row");
       if (rows.length > 1) row.parentNode.removeChild(row);
       else row.outerHTML = rowHtml(rowSeq = 1);
@@ -217,6 +256,40 @@
     }
     if (b.hasAttribute("data-pb-preview")) { preview(Number(b.getAttribute("data-pb-preview")), b); return; }
     if (b.hasAttribute("data-pb-download")) { download(Number(b.getAttribute("data-pb-download")), b); }
+  }
+
+  // ---- files chosen for a bill (kept on the row, so the picker can be used again to add more)
+  var MAX_FILES = 20;
+  function onBodyChange(e) {
+    var input = e.target;
+    if (!input.classList || !input.classList.contains("pb-file") || busy) return;
+    var row = input.closest(".pb-row");
+    row._files = row._files || [];
+    var bad = [];
+    Array.prototype.forEach.call(input.files || [], function (f) {
+      var ext = (f.name.split(".").pop() || "").toLowerCase();
+      var why = !TYPES[ext] ? "only PDF, JPG, JPEG and PNG files can be uploaded" : f.size > MAX_BYTES ? "larger than 10 MB" : !f.size ? "the file is empty" : "";
+      if (why) { bad.push(f.name + ": " + why); return; }
+      if (row._files.some(function (x) { return x.file.name === f.name && x.file.size === f.size && x.file.lastModified === f.lastModified; })) return;
+      if (row._files.length >= MAX_FILES) { bad.push(f.name + ": " + MAX_FILES + " files per bill at most"); return; }
+      row._files.push({ file: f, status: "" });
+    });
+    input.value = "";
+    drawSel(row);
+    rowError(row, bad.length ? "Not added — " + bad.join("; ") : "");
+  }
+  function drawSel(row) {
+    var box = row.querySelector(".pb-sel"), list = row._files || [];
+    box.innerHTML = list.length
+      ? '<div class="pb-sel-head">' + list.length + " file" + (list.length === 1 ? "" : "s") + " selected" + (row._batch ? " (more files for this bill — already saved: " + row._saved + ")" : "") + "</div>" +
+        list.map(function (x, i) {
+          var st = x.status === "ok" ? '<span class="pb-st ok">✓ Uploaded</span>'
+            : x.status === "up" ? '<span class="pb-st">Uploading…</span>'
+            : x.status ? '<span class="pb-st err">✗ ' + esc(x.status) + "</span>" : "";
+          return '<div class="pb-sel-item"><span class="pb-sel-name">' + esc(x.file.name) + ' <span class="pb-sel-size">(' + size(x.file.size) + ")</span> " + st + "</span>" +
+            (x.status === "ok" || x.status === "up" ? "" : '<button type="button" class="btn-small" data-pb-unsel="' + i + '" aria-label="Remove ' + esc(x.file.name) + '">Remove</button>') + "</div>";
+        }).join("")
+      : "";
   }
 
   function findBill(id) { return (cur.data.bills || []).filter(function (x) { return x.id === id; })[0]; }
@@ -260,19 +333,52 @@
   }
 
   function checkRow(row) {
-    var f = row.querySelector(".pb-file").files[0];
+    var files = (row._files || []).filter(function (x) { return x.status !== "ok"; });
+    if (!files.length) return "Choose the bill file(s).";
+    if (row._batch) return "";   // more files for a bill already saved: its details are kept
     var amt = row.querySelector(".pb-amt").value.trim(), date = row.querySelector(".pb-date").value;
     var desc = row.querySelector(".pb-desc").value.trim();
-    if (!f) return "Choose the bill file.";
-    var ext = (f.name.split(".").pop() || "").toLowerCase();
-    if (!TYPES[ext]) return "Only PDF, JPG, JPEG and PNG files can be uploaded.";
-    if (f.size > MAX_BYTES) return "The file is too large (10 MB at most).";
-    if (!f.size) return "The file is empty.";
     if (!(Number(amt) > 0)) return "Enter the bill amount (more than 0).";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "Enter the bill date.";
     if (date > today()) return "The bill date cannot be in the future.";
     if (!desc) return "Enter a description of the bill.";
     return "";
+  }
+
+  // Sends one FormData with upload progress. Resolves with the JSON answer.
+  function send(fd, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest();
+      x.open("POST", API + "upload_advance_paid_bill.php");
+      x.setRequestHeader("X-Session-Token", token());
+      x.upload.onprogress = function (ev) { if (ev.lengthComputable) onProgress(ev.loaded); };
+      x.onload = function () {
+        var j = null;
+        try { j = JSON.parse(x.responseText); } catch (e) { j = null; }
+        if (j && j.ok) { resolve(j); return; }
+        reject(new Error((j && j.error) || (x.status === 413 ? "The upload is too large. Please upload fewer files at a time." : "Server returned an invalid response")));
+      };
+      x.onerror = function () { reject(new Error("Network error — the files were not sent. Please try again.")); };
+      x.send(fd);
+    });
+  }
+  // A bill's files go in as few requests as possible: at most 8 files and
+  // 20 MB per request (the server's limits); the first creates the bill.
+  function chunks(list) {
+    var out = [], cur0 = [], bytes = 0;
+    list.forEach(function (x) {
+      if (cur0.length && (cur0.length >= 8 || bytes + x.file.size > 20 * 1024 * 1024)) { out.push(cur0); cur0 = []; bytes = 0; }
+      cur0.push(x); bytes += x.file.size;
+    });
+    if (cur0.length) out.push(cur0);
+    return out;
+  }
+  function setProgress(done, total) {
+    var p = el.querySelector("#pb-prog");
+    if (!p) return;
+    p.classList.toggle("hidden", !total);
+    p.firstChild.style.width = (total ? Math.min(100, Math.round(done * 100 / total)) : 0) + "%";
+    p.setAttribute("aria-label", "Upload progress " + (total ? Math.round(done * 100 / total) : 0) + "%");
   }
 
   var busy = false;
@@ -282,38 +388,63 @@
     var bad = 0;
     rows.forEach(function (row) { var err = checkRow(row); rowError(row, err); if (err) bad++; });
     if (bad) { setMsg("Please correct the highlighted bill" + (bad === 1 ? "" : "s") + ".", "err"); return; }
-    busy = true; btn.disabled = true; btn.textContent = "Uploading…"; setMsg("", "");
-    var mine = cur, done = 0, failed = 0;
+    busy = true; btn.disabled = true; setMsg("", "");
+    var mine = cur, done = 0, failed = 0, totalBytes = 0, sentBytes = 0, nFiles = 0;
+    rows.forEach(function (row) { row._files.forEach(function (x) { if (x.status !== "ok") { totalBytes += x.file.size; nFiles++; } }); });
+    setProgress(0, totalBytes);
     var chain = Promise.resolve();
     rows.forEach(function (row) {
-      chain = chain.then(function () {
-        if (cur !== mine) return;
-        var fd = new FormData();
-        fd.append("request_id", String(mine.id));
-        fd.append("bill", row.querySelector(".pb-file").files[0]);
-        fd.append("bill_amount", row.querySelector(".pb-amt").value.trim());
-        fd.append("bill_date", row.querySelector(".pb-date").value);
-        fd.append("description", row.querySelector(".pb-desc").value.trim());
-        fd.append("remarks", row.querySelector(".pb-rem").value.trim());
-        return call("upload_advance_paid_bill.php", { method: "POST", body: fd }).then(function () {
-          done++;
-          row.parentNode.removeChild(row);   // uploaded: only failed bills stay in the form
-        }, function (e) { failed++; rowError(row, e.message); });
+      var todo = row._files.filter(function (x) { return x.status !== "ok"; });
+      chunks(todo).forEach(function (part) {
+        chain = chain.then(function () {
+          if (cur !== mine) return;
+          if (!row._batch && row._stop) { part.forEach(function (x) { x.status = row._stop; failed++; }); drawSel(row); return; }
+          btn.textContent = "Uploading " + (done + failed + 1) + "–" + Math.min(nFiles, done + failed + part.length) + " of " + nFiles + "…";
+          part.forEach(function (x) { x.status = "up"; }); drawSel(row);
+          var fd = new FormData(), base = sentBytes, partBytes = 0;
+          fd.append("request_id", String(mine.id));
+          if (row._batch) fd.append("batch", row._batch);
+          else {
+            fd.append("bill_amount", row.querySelector(".pb-amt").value.trim());
+            fd.append("bill_date", row.querySelector(".pb-date").value);
+            fd.append("description", row.querySelector(".pb-desc").value.trim());
+            fd.append("remarks", row.querySelector(".pb-rem").value.trim());
+          }
+          part.forEach(function (x) { fd.append("bills[]", x.file, x.file.name); partBytes += x.file.size; });
+          return send(fd, function (n) { setProgress(base + Math.min(n, partBytes), totalBytes); }).then(function (j) {
+            row._batch = j.batch || row._batch;
+            row._saved = (row._saved || 0) + (j.bills || []).length;
+            (j.bills || []).forEach(function (b) { if (part[b.index]) { part[b.index].status = "ok"; done++; } });
+            (j.failed || []).forEach(function (f) { if (part[f.index]) { part[f.index].status = f.error; failed++; } });
+          }, function (e) {
+            // the whole request failed (nothing of it was saved): every file of it is marked
+            part.forEach(function (x) { x.status = e.message; failed++; });
+            if (!row._batch) row._stop = e.message;   // the bill's details were refused: its other files would be too
+          }).then(function () { sentBytes = base + partBytes; setProgress(sentBytes, totalBytes); drawSel(row); });
+        });
       });
     });
     chain.then(function () {
       busy = false;
       if (cur !== mine) return;
       btn.disabled = false; btn.textContent = "Upload";
+      setProgress(0, 0);
       if (done && mine.opts.onChange) { try { mine.opts.onChange(); } catch (e) { /* list refresh only */ } }
-      if (!failed) { load(done + " bill" + (done === 1 ? "" : "s") + " uploaded successfully."); return; }
-      setMsg((done ? done + " uploaded, " : "") + failed + " could not be uploaded — see the message under each bill.", "err");
-      if (done) {   // refresh the uploaded list but keep the failed rows in the form
+      if (!failed) { load(done + " file" + (done === 1 ? "" : "s") + " uploaded successfully."); return; }
+      // keep only what still has to be sent; uploaded files leave the form
+      rows.forEach(function (row) {
+        row._stop = "";
+        row._files = row._files.filter(function (x) { return x.status !== "ok"; });
+        if (!row._files.length && row.parentNode) row.parentNode.removeChild(row);
+        else if (row._batch) { Array.prototype.forEach.call(row.querySelectorAll(".pb-amt,.pb-date,.pb-desc,.pb-rem"), function (i) { i.disabled = true; }); drawSel(row); }
+      });
+      var m = (done ? done + " file" + (done === 1 ? "" : "s") + " uploaded, " : "") + failed + " could not be uploaded — see the files marked ✗ (remove them or try again).";
+      setMsg(m, "err");
+      if (done) {   // refresh the uploaded list but keep the failed files in the form
         var keep = el.querySelector("#pb-rows");
         call("get_advance_paid_bills.php?request_id=" + encodeURIComponent(mine.id)).then(function (d) {
           if (cur !== mine) return;
           mine.data = d;
-          var m = el.querySelector("#pb-msg").textContent;
           render();
           el.querySelector("#pb-rows").replaceWith(keep);
           setMsg(m, "err");
