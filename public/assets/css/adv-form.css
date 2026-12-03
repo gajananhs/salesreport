@@ -217,3 +217,27 @@
   #adv-form-view .aef-card{box-shadow:none;}
   #adv-form-view .aef-mode-bar{display:none;}
 }
+
+/* ---------- "Pending Expense Request" popup (one pending request per user) ---------- */
+#adv-pending-popup{position:fixed; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center; padding:16px;
+  background:rgba(11,20,36,.5); animation:aefFade .15s ease;}
+#adv-pending-popup.hidden{display:none !important;}
+#adv-pending-popup .aef-popup-card{width:100%; max-width:440px; max-height:calc(100% - 32px); overflow:auto; box-sizing:border-box;
+  background:#fff; border:1px solid var(--line); border-top:4px solid var(--amber,#D9A22C); border-radius:14px;
+  box-shadow:0 24px 60px rgba(15,45,92,.32); padding:22px 22px 18px; text-align:center;}
+#adv-pending-popup .aef-popup-icon{width:48px; height:48px; margin:0 auto 10px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  background:var(--amber-soft,#F6E7C4); font-size:22px; line-height:1;}
+#adv-pending-popup h3{margin:0 0 8px; font-family:var(--font-display); font-size:19px; font-weight:700; color:var(--deep);}
+#adv-pending-popup p{margin:0; font-size:14.5px; font-weight:500; line-height:1.5; color:var(--ink);}
+#adv-pending-popup .aef-popup-note{margin-top:12px; padding:9px 12px; border-radius:8px; background:#F3F6FB; border:1px solid var(--line);
+  font-size:13px; font-weight:600; color:var(--sage-ink); text-align:left;}
+#adv-pending-popup .aef-popup-actions{display:flex; justify-content:center; margin-top:16px;}
+#adv-pending-popup .aef-popup-actions .btn-primary{width:auto; min-width:120px; height:40px; margin:0; padding:0 28px; border-radius:8px;
+  font-size:14.5px; font-weight:700; box-shadow:0 2px 8px rgba(15,45,92,.22); cursor:pointer;}
+#adv-pending-popup .aef-popup-actions .btn-primary:hover{background:var(--deep-2);}
+@keyframes aefFade{from{opacity:0;} to{opacity:1;}}
+@media (max-width:480px){
+  #adv-pending-popup .aef-popup-card{padding:18px 16px 14px;}
+  #adv-pending-popup h3{font-size:17.5px;}
+  #adv-pending-popup .aef-popup-actions .btn-primary{width:100%; height:44px;}
+}

@@ -958,6 +958,17 @@
     </div>
   </div>
 
+  <!-- ---------- PENDING ADVANCE REQUEST POPUP (one pending request per user; assets/css/adv-form.css) ---------- -->
+  <div class="hidden" id="adv-pending-popup" role="alertdialog" aria-modal="true" aria-labelledby="adv-pending-title" aria-describedby="adv-pending-msg adv-pending-note">
+    <div class="aef-popup-card">
+      <div class="aef-popup-icon" aria-hidden="true">&#9203;</div>
+      <h3 id="adv-pending-title">Pending Expense Request</h3>
+      <p id="adv-pending-msg">You already have a pending Advance Expense Request. Please wait until your existing request is cleared before submitting a new one.</p>
+      <p class="aef-popup-note" id="adv-pending-note">You cannot submit another Advance Expense Request while your previous request is pending.</p>
+      <div class="aef-popup-actions"><button type="button" class="btn-primary" id="btn-adv-pending-ok">OK</button></div>
+    </div>
+  </div>
+
   <!-- ---------- ASSIGN TASK MODAL ---------- -->
   <div class="modal-overlay hidden" id="assign-task-modal">
     <div class="modal-card">
