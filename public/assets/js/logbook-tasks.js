@@ -607,6 +607,19 @@
     document.head.appendChild(sc);
   }
 
+  // "View Expense Form" on a paid request: the whole saved Advance Expense
+  // Request as a statement (assets/js/expense-form.js, loaded on first use).
+  function srFileUrl(p) { p = String(p || ""); return /^(https?:|data:|blob:)/i.test(p) || !cfg.SERVER ? p : cfg.SERVER + p.replace(/^\/+/, ""); }
+  function openExpenseForm(id, no) {
+    var go = function () { window.SRExpenseForm.open(id, { api: srApi, fileUrl: srFileUrl, requestNo: no }); };
+    if (window.SRExpenseForm) { go(); return; }
+    var sc = document.createElement("script");
+    sc.src = /\/logbook-tasks\.js(\?|$)/.test(SELF_SRC) ? SELF_SRC.replace(/logbook-tasks\.js.*$/, "expense-form.js") : "assets/js/expense-form.js";
+    sc.onload = function () { if (window.SRExpenseForm) go(); };
+    sc.onerror = function () { window.alert("Could not open the expense form. Please reload the app."); };
+    document.head.appendChild(sc);
+  }
+
   // Paid requests: how many bills each has (null = not known), for the
   // "Send Reminder to Upload Bills" button (shown while a request has none).
   function paidBillsSummary(data) {
@@ -618,6 +631,7 @@
     var n = sum && sum.counts ? Number(sum.counts[String(r.id)] || 0) : null;
     var at = sum && sum.reminded ? sum.reminded[String(r.id)] : "";
     return '<div class="te-actions"><button type="button" class="btn-small" data-ta-bills="' + r.id + '">View All Bills' + (n ? " (" + n + ")" : "") + "</button>" +
+      '<button type="button" class="btn-small" data-ta-form="' + r.id + '" data-ta-form-no="' + esc(r.request_no || "") + '">View Expense Form</button>' +
       (n === 0 ? '<button type="button" class="btn-small" data-ta-bill-remind="' + r.id + '">Send Reminder to Upload Bills</button>' : "") + "</div>" +
       (n === 0 ? '<div class="te-adv-meta" data-ta-bill-note="' + r.id + '">No expense bills uploaded yet' + (at ? " \u00B7 last reminder " + esc(String(at).slice(0, 16)) : "") + "</div>" : "");
   }
@@ -682,6 +696,9 @@
       }).join("");
       list.querySelectorAll("[data-ta-bills]").forEach(function (btn) {
         btn.addEventListener("click", function () { openPaidBills(Number(btn.getAttribute("data-ta-bills"))); });
+      });
+      list.querySelectorAll("[data-ta-form]").forEach(function (btn) {
+        btn.addEventListener("click", function () { openExpenseForm(Number(btn.getAttribute("data-ta-form")), btn.getAttribute("data-ta-form-no") || ""); });
       });
       list.querySelectorAll("[data-ta-bill-remind]").forEach(function (btn) {
         btn.addEventListener("click", function () { sendBillReminder(btn); });
