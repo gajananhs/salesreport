@@ -399,7 +399,23 @@
     "#sr-team-exp .te-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;}" +
     "#sr-team-exp .te-approve{border-color:var(--ok,#2F7A4F) !important; color:var(--ok,#2F7A4F) !important;}" +
     "#sr-team-exp .te-reject{border-color:var(--red,#B85450) !important; color:var(--red,#B85450) !important;}" +
-    "#sr-team-exp .section-title{display:flex; gap:8px; align-items:center; flex-wrap:wrap;}";
+    "#sr-team-exp .section-title{display:flex; gap:8px; align-items:center; flex-wrap:wrap;}" +
+    // Advance expense requests: status as colour-coded buttons (the <select> stays hidden as the state)
+    "#sr-ta-statusbar{display:flex; gap:8px; flex-wrap:wrap; margin:2px 0 14px;}" +
+    "#sr-ta-statusbar .sr-st{--c:#0f2747; --bg:#eef2f8; --bd:#cfd8e6; display:inline-flex; align-items:center; gap:7px; height:36px; padding:0 14px;" +
+      " border-radius:999px; border:1px solid var(--bd); background:var(--bg); color:var(--c); font:inherit; font-size:13.5px; font-weight:600;" +
+      " white-space:nowrap; cursor:pointer; transition:background .15s, border-color .15s, box-shadow .15s;}" +
+    "#sr-ta-statusbar .sr-st::before{content:''; width:8px; height:8px; border-radius:50%; background:var(--c); opacity:.75;}" +
+    "#sr-ta-statusbar .sr-st:hover{border-color:var(--c); box-shadow:0 1px 4px rgba(15,39,71,.12);}" +
+    "#sr-ta-statusbar .sr-st.active{background:var(--c); border-color:var(--c); color:#fff; box-shadow:0 2px 6px rgba(15,39,71,.18);}" +
+    "#sr-ta-statusbar .sr-st.active::before{background:#fff; opacity:1;}" +
+    "#sr-ta-statusbar .sr-st-waiting{--c:#b45309; --bg:#fef5e7; --bd:#f3d59f;}" +
+    "#sr-ta-statusbar .sr-st-all{--c:#0f2747; --bg:#eef2f8; --bd:#cfd8e6;}" +
+    "#sr-ta-statusbar .sr-st-fully_approved{--c:#15803d; --bg:#e9f7ee; --bd:#b9e2c7;}" +
+    "#sr-ta-statusbar .sr-st-paid{--c:#0e7490; --bg:#e6f6f9; --bd:#aadde6;}" +
+    "#sr-ta-statusbar .sr-st-rejected{--c:#b91c1c; --bg:#fdeeee; --bd:#f3c3c3;}" +
+    "@media (max-width:767px){#sr-ta-statusbar{flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; padding:2px 2px 6px;}" +
+      " #sr-ta-statusbar::-webkit-scrollbar{display:none;} #sr-ta-statusbar .sr-st{flex:0 0 auto; height:34px; padding:0 12px; font-size:13px;}}";
 
   function setupApproverView() {
     var on = isApprover();
@@ -443,7 +459,47 @@
     });
     document.getElementById("sr-te-status").addEventListener("change", loadTeamExpenses);
     document.getElementById("sr-ta-status").addEventListener("change", loadTeamAdvances);
+    addStatusButtons();
     addEmployeeFilters();
+  }
+
+  // Advance expense requests: the status choice as five colour-coded buttons,
+  // between the Employee tabs and the list. The <select id="sr-ta-status">
+  // stays (hidden) and holds the choice, so the filtering is unchanged: a
+  // button sets its value and sends the same "change" the dropdown did.
+  function addStatusButtons() {
+    var sel = document.getElementById("sr-ta-status");
+    if (!sel || document.getElementById("sr-ta-statusbar")) return;
+    var LABELS = { waiting: "Waiting for Approval", "": "All", fully_approved: "Approved \u2013 Awaiting Payment", paid: "Paid", rejected: "Rejected" };
+    var bar = document.createElement("div");
+    bar.id = "sr-ta-statusbar";
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "Status");
+    Array.prototype.forEach.call(sel.options, function (o) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "sr-st sr-st-" + (o.value || "all");
+      b.setAttribute("data-ta-st", o.value);
+      b.textContent = LABELS[o.value] || o.textContent;
+      b.addEventListener("click", function () {
+        if (sel.value === o.value) return;
+        sel.value = o.value;
+        sel.dispatchEvent(new Event("change"));
+      });
+      bar.appendChild(b);
+    });
+    var mark = function () {
+      Array.prototype.forEach.call(bar.children, function (b) {
+        var on = b.getAttribute("data-ta-st") === sel.value;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    };
+    sel.addEventListener("change", mark);
+    mark();
+    sel.style.display = "none";
+    var h3 = sel.closest("h3");
+    (h3 || sel).insertAdjacentElement("beforebegin", bar);
   }
 
   // ---- Home tab: no Daily Work Report form or Quick Actions (Log Visit / Expense / Plan) ----
