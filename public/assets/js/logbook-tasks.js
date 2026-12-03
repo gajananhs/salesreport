@@ -52,6 +52,8 @@
   var CACHE_MS = 30000;
   var ASSIGNERS = { gm: 1, ceo: 1 };       // app.js isTaskAssignerRole()
   var nativeFetch = window.fetch.bind(window);
+  // Where this file was loaded from (GitHub Pages, the ERP relay, …): paid-bills.js sits next to it.
+  var SELF_SRC = (document.currentScript && document.currentScript.src) || "";
 
   var API_BASE = (cfg.SERVER || "") + "api/";
   // The marketing team shown under Employee (GM / CEO), and whose Logbook
@@ -597,12 +599,44 @@
   // "View All Bills" on a paid request: bills the employee uploaded after
   // payment (assets/js/paid-bills.js; loaded here if the page lacks it).
   function openPaidBills(id) {
-    if (window.SRPaidBills) { window.SRPaidBills.open(id); return; }
+    if (window.SRPaidBills) { window.SRPaidBills.open(id, { onChange: loadTeamAdvances }); return; }
     var sc = document.createElement("script");
-    sc.src = "assets/js/paid-bills.js";
-    sc.onload = function () { if (window.SRPaidBills) window.SRPaidBills.open(id); };
+    sc.src = /\/logbook-tasks\.js(\?|$)/.test(SELF_SRC) ? SELF_SRC.replace(/logbook-tasks\.js.*$/, "paid-bills.js") : "assets/js/paid-bills.js";
+    sc.onload = function () { if (window.SRPaidBills) window.SRPaidBills.open(id, { onChange: loadTeamAdvances }); };
     sc.onerror = function () { window.alert("Could not open the bills. Please reload the app."); };
     document.head.appendChild(sc);
+  }
+
+  // Paid requests: how many bills each has (null = not known), for the
+  // "Send Reminder to Upload Bills" button (shown while a request has none).
+  function paidBillsSummary(data) {
+    var anyPaid = (data.requests || []).some(function (r) { return r.approval && r.approval.paid; });
+    if (!anyPaid) return Promise.resolve(null);
+    return srApi("get_advance_paid_bills.php?summary=1").catch(function () { return null; });
+  }
+  function paidBillsActions(r, sum) {
+    var n = sum && sum.counts ? Number(sum.counts[String(r.id)] || 0) : null;
+    var at = sum && sum.reminded ? sum.reminded[String(r.id)] : "";
+    return '<div class="te-actions"><button type="button" class="btn-small" data-ta-bills="' + r.id + '">View All Bills' + (n ? " (" + n + ")" : "") + "</button>" +
+      (n === 0 ? '<button type="button" class="btn-small" data-ta-bill-remind="' + r.id + '">Send Reminder to Upload Bills</button>' : "") + "</div>" +
+      (n === 0 ? '<div class="te-adv-meta" data-ta-bill-note="' + r.id + '">No expense bills uploaded yet' + (at ? " \u00B7 last reminder " + esc(String(at).slice(0, 16)) : "") + "</div>" : "");
+  }
+  var billRemindBusy = {};
+  function sendBillReminder(btn) {
+    var id = Number(btn.getAttribute("data-ta-bill-remind"));
+    if (billRemindBusy[id]) return;
+    billRemindBusy[id] = true;
+    btn.disabled = true; btn.textContent = "Sending\u2026";
+    var note = document.querySelector('[data-ta-bill-note="' + id + '"]');
+    srApi("remind_advance_paid_bills.php", { id: id }).then(function (d) {
+      btn.textContent = "Reminder sent \u2713";
+      if (note) { note.textContent = d.message || "Reminder email sent."; note.style.color = "var(--ok,#2F7A4F)"; }
+      setTimeout(function () { btn.disabled = false; btn.textContent = "Send Reminder to Upload Bills"; }, 4000);
+    }).catch(function (e) {
+      btn.disabled = false; btn.textContent = "Send Reminder to Upload Bills";
+      if (note) { note.textContent = e.message; note.style.color = "var(--red,#B85450)"; }
+      else window.alert(e.message);
+    }).then(function () { billRemindBusy[id] = false; });
   }
 
   var taLoading = 0;
@@ -611,7 +645,10 @@
     if (!list || !isApprover()) return;
     var mine = ++taLoading;
     var want = document.getElementById("sr-ta-status").value;
+    var sum = null;
     srApi("get_advance_requests.php?all_pending=1").then(function (data) {
+      return paidBillsSummary(data).then(function (s) { sum = s; return data; });
+    }).then(function (data) {
       if (mine !== taLoading) return;
       var pp = selectedPerson();
       var rows = (data.requests || []).filter(function (r) {
@@ -640,11 +677,14 @@
           (a.can_approve || a.can_reject ? '<div class="te-actions">' +
             (a.can_approve ? '<button type="button" class="btn-small te-approve" data-ta-approve="' + r.id + '">Approve as ' + esc(a.my_slot_label || "") + "</button>" : "") +
             (a.can_reject ? '<button type="button" class="btn-small te-reject" data-ta-reject="' + r.id + '">Reject</button>' : "") + "</div>" : "") +
-          (a.paid ? '<div class="te-actions"><button type="button" class="btn-small" data-ta-bills="' + r.id + '">View All Bills</button></div>' : "") +
+          (a.paid ? paidBillsActions(r, sum) : "") +
           "</div>";
       }).join("");
       list.querySelectorAll("[data-ta-bills]").forEach(function (btn) {
         btn.addEventListener("click", function () { openPaidBills(Number(btn.getAttribute("data-ta-bills"))); });
+      });
+      list.querySelectorAll("[data-ta-bill-remind]").forEach(function (btn) {
+        btn.addEventListener("click", function () { sendBillReminder(btn); });
       });
       list.querySelectorAll("[data-ta-approve],[data-ta-reject]").forEach(function (btn) {
         btn.addEventListener("click", function () {

@@ -323,4 +323,59 @@
   }
 
   window.SRPaidBills = { open: open };
+
+  /* Standalone Sales Reporter (canaresonline.com/Salesreport…/): its own
+   * app.js draws My Advance Requests without the Upload Bills button. Its
+   * loader sets SR_PAID_BILLS_STANDALONE before loading this file; then the
+   * button is added to the user's own Paid requests in that list. The list's
+   * requests are read again from api/get_advance_requests.php (the same call
+   * the list makes) so only requests the server reports as Paid and as this
+   * user's get the button; the server checks again on every upload. */
+  function standaloneHook() {
+    var me = 0;
+    try { me = Number((JSON.parse(localStorage.getItem("sr_user") || "null") || {}).id) || 0; } catch (e) { me = 0; }
+    var cache = { at: 0, paid: null }, pending = null, timer = 0;
+    function paidIds() {
+      if (cache.paid && Date.now() - cache.at < 30000) return Promise.resolve(cache.paid);
+      if (pending) return pending;
+      pending = call("get_advance_requests.php").then(function (d) {
+        try { me = Number((JSON.parse(localStorage.getItem("sr_user") || "null") || {}).id) || me; } catch (e) { /* keep */ }
+        var ids = {};
+        (d.requests || []).forEach(function (r) {
+          if (r.approval && r.approval.paid && me && Number(r.user_id) === me) ids[String(r.id)] = true;
+        });
+        cache = { at: Date.now(), paid: ids };
+        return ids;
+      }).then(function (x) { pending = null; return x; }, function (e) { pending = null; throw e; });
+      return pending;
+    }
+    function decorate() {
+      var list = document.getElementById("adv-req-list");
+      if (!list) return;
+      var views = list.querySelectorAll("[data-adv-view]");
+      if (!views.length || list.querySelector("[data-adv-bills]")) return;
+      paidIds().then(function (ids) {
+        Array.prototype.forEach.call(list.querySelectorAll("[data-adv-view]"), function (v) {
+          var id = v.getAttribute("data-adv-view");
+          if (!ids[id] || v.parentNode.querySelector("[data-adv-bills]")) return;
+          var b = document.createElement("button");
+          b.className = "btn-small";
+          b.setAttribute("data-adv-bills", id);
+          b.title = "Upload the actual expense bills for this paid request";
+          b.textContent = "Upload Bills";
+          b.addEventListener("click", function () { open(Number(id), { onChange: function () { cache.at = 0; } }); });
+          v.insertAdjacentElement("afterend", b);
+        });
+      }).catch(function () { /* list stays as it is */ });
+    }
+    var obs = new MutationObserver(function () { clearTimeout(timer); timer = setTimeout(decorate, 150); });
+    function watch() {
+      var list = document.getElementById("adv-req-list");
+      if (!list) { setTimeout(watch, 1000); return; }
+      obs.observe(list, { childList: true });
+      decorate();
+    }
+    watch();
+  }
+  if (window.SR_PAID_BILLS_STANDALONE) standaloneHook();
 })();
