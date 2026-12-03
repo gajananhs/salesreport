@@ -2196,19 +2196,23 @@
   // reminder per request every 2 minutes; nothing about the request changes.
   // While a reminder is on its way its button is disabled and further clicks
   // are ignored. Resolves with the message to show.
-  var ADV_REMIND_OK = "Reminder sent successfully to the admin.";
+  var ADV_REMIND_OK = "Reminder email sent successfully to the admin.";
   var ADV_REMIND_FAIL = "Unable to send the reminder. Please try again later.";
-  var ADV_REMIND_SERVER_MSG = /reminder for this request was sent a moment ago|reminders can only be sent for pending|only send reminders for your own/i;
+  var ADV_REMIND_SERVER_MSG = /reminder for this request was sent a moment ago|reminders can only be sent for pending|only send reminders for your own|no admin email address|notifications are switched off|request not found/i;
+  // remind_advance_request.php not on the Sales Reporter server: it answers with an HTML error page, not JSON.
+  var ADV_REMIND_NOT_INSTALLED = "Unable to send the reminder: the reminder service is not installed on the server yet. Please contact the administrator.";
   var advRemindBusy = {};
   function sendAdvReminder(id, btn) {
     if (!id || advRemindBusy[id]) return new Promise(function () {});   // already sending: nothing more to show
     advRemindBusy[id] = true;
     var label = btn ? btn.textContent : "";
     if (btn) { btn.disabled = true; btn.textContent = "Sending\u2026"; }
-    return api("remind_advance_request.php", { method: "POST", body: { id: id } }).then(function () {
-      return ADV_REMIND_OK;
+    return api("remind_advance_request.php", { method: "POST", body: { id: id } }).then(function (data) {
+      // Success only when the server confirms the emails were sent.
+      return data && data.ok && Number(data.sent) > 0 ? ADV_REMIND_OK : ADV_REMIND_FAIL;
     }, function (err) {
       var m = (err && err.message) || "";
+      if (/invalid response/i.test(m)) return ADV_REMIND_NOT_INSTALLED;
       return ADV_REMIND_SERVER_MSG.test(m) ? m : ADV_REMIND_FAIL;
     }).then(function (msg) {
       delete advRemindBusy[id];
