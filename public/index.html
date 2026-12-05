@@ -857,6 +857,13 @@
                 </div>
               </section>
 
+              <!-- Previous advance balance (assets/js/app.js "carry-forward"): filled from api/get_advance_settlement.php -->
+              <section class="aef-card aef-prevbal hidden" id="adv-prevbal" aria-live="polite">
+                <div class="aef-prevbal-k">Previous Advance Balance</div>
+                <div class="aef-prevbal-main"><span class="aef-prevbal-v" id="adv-prevbal-amt">&#8377;0</span><span class="aef-prevbal-badge" id="adv-prevbal-badge">No balance</span></div>
+                <div class="aef-prevbal-note" id="adv-prevbal-note"></div>
+              </section>
+
               <section class="aef-card">
                 <div class="aef-section-title"><span class="aef-num">1</span>Out-station Travelling <small>By Flight / Train / Bus &mdash; actuals, attach tickets</small></div>
                 <div class="aef-mode-bar" id="aef-mode-bar" role="group" aria-label="Travelled by">
@@ -925,7 +932,9 @@
                 <div class="detail-row"><span class="detail-label">1. Out-station Travelling</span><span class="detail-value" id="adv-sum-1">₹0</span></div>
                 <div class="detail-row"><span class="detail-label">2. Boarding &amp; Lodging</span><span class="detail-value" id="adv-sum-2">₹0</span></div>
                 <div class="detail-row"><span class="detail-label">3. Local Travelling Allowance</span><span class="detail-value" id="adv-sum-3">₹0</span></div>
-                <div class="aef-total-bar"><span>TOTAL ADVANCE REQUESTED (Rs.)</span><span id="adv-grand-total">₹0</span></div>
+                <div class="detail-row aef-cf-travel hidden" id="adv-cf-travel-row"><span class="detail-label">New Travel Expenses</span><span class="detail-value" id="adv-cf-travel">₹0</span></div>
+                <div class="detail-row aef-cf-row hidden" id="adv-cf-row"><span class="detail-label"><span id="adv-cf-label">Previous Balance Adjustment</span><small id="adv-cf-from"></small></span><span class="detail-value" id="adv-cf-amt">₹0</span></div>
+                <div class="aef-total-bar"><span id="adv-total-label">TOTAL ADVANCE REQUESTED (Rs.)</span><span id="adv-grand-total">₹0</span></div>
               </section>
 
               <section class="aef-card aef-approval">

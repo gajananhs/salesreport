@@ -252,3 +252,39 @@
   #adv-pending-popup .aef-popup-actions .btn-primary,
   #adv-pending-popup .aef-popup-remind{width:100%; height:44px;}
 }
+
+/* ---------- previous advance balance & carry-forward (assets/js/app.js) ---------- */
+/* Box above the expense sections: the employee's previous settlement balance. */
+#adv-form-view .aef-prevbal{border-left:4px solid var(--sage); background:#F8FAFD;}
+#adv-form-view .aef-prevbal.aef-pb-pos{border-left-color:#1E7B45; background:#EEF8F1;}
+#adv-form-view .aef-prevbal.aef-pb-neg{border-left-color:var(--red,#B85450); background:#FBEFEE;}
+#adv-form-view .aef-prevbal-k{font-size:12px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--sage-ink);}
+#adv-form-view .aef-prevbal-main{display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin:4px 0 2px;}
+#adv-form-view .aef-prevbal-v{font-family:var(--font-mono); font-variant-numeric:tabular-nums; font-size:22px; font-weight:700; color:var(--deep);}
+#adv-form-view .aef-pb-pos .aef-prevbal-v{color:#1E7B45;}
+#adv-form-view .aef-pb-neg .aef-prevbal-v{color:var(--red,#B85450);}
+#adv-form-view .aef-prevbal-badge{display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; background:var(--sage-soft); color:var(--sage-ink);}
+#adv-form-view .aef-pb-pos .aef-prevbal-badge{background:#D5EEDD; color:#155C33;}
+#adv-form-view .aef-pb-neg .aef-prevbal-badge{background:var(--red-soft,#F4DEDD); color:#8E3A36;}
+#adv-form-view .aef-prevbal-note p{margin:2px 0 0; font-size:12.5px; font-weight:500; line-height:1.45; color:var(--sage-ink);}
+#adv-form-view .aef-prevbal-note .aef-pb-warn{font-weight:700; color:var(--amber-ink,#8A6417);}
+/* Summary: "Previous Leftover / Overspent Adjustment" as its own line before the net total. */
+#adv-form-view .aef-side .aef-cf-row .detail-label small{display:block; font-size:11.5px; font-weight:500; color:var(--sage);}
+#adv-form-view .aef-side .aef-cf-row{margin:0 -6px; padding:6px; border-radius:6px; border-bottom:none;}
+#adv-form-view .aef-side .aef-cf-row.aef-pb-pos{background:#EEF8F1;}
+#adv-form-view .aef-side .aef-cf-row.aef-pb-neg{background:#FBEFEE;}
+#adv-form-view .aef-side .aef-cf-row.aef-pb-pos .detail-label, #adv-form-view .aef-side .aef-cf-row.aef-pb-pos .detail-value{color:#1E7B45; font-weight:700;}
+#adv-form-view .aef-side .aef-cf-row.aef-pb-neg .detail-label, #adv-form-view .aef-side .aef-cf-row.aef-pb-neg .detail-value{color:var(--red,#B85450); font-weight:700;}
+@media (max-width:640px){ #adv-form-view .aef-prevbal-v{font-size:19px;} }
+/* My Advance Requests: settlement of each Paid request. */
+#advance-hub-modal .aef-settle{margin:8px 0 0; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:#F8FAFD; font-size:12.5px; color:var(--sage-ink);}
+#advance-hub-modal .aef-st-row{display:flex; flex-wrap:wrap; gap:4px 16px;}
+#advance-hub-modal .aef-st-line{margin:3px 0 0;}
+#advance-hub-modal .aef-st-line:first-child{margin-top:0;}
+#advance-hub-modal .aef-settle b{font-family:var(--font-mono); font-variant-numeric:tabular-nums; color:var(--deep);}
+#advance-hub-modal .aef-settle .aef-st-pos{color:#1E7B45;}
+#advance-hub-modal .aef-settle .aef-st-neg{color:var(--red,#B85450);}
+#advance-hub-modal .aef-st-muted{color:var(--sage); font-style:italic;}
+#advance-hub-modal .aef-st-badge{display:inline-block; margin-left:4px; padding:1px 8px; border-radius:999px; font-size:11px; font-style:normal; font-weight:700; background:var(--sage-soft);}
+#advance-hub-modal .aef-st-badge.aef-st-pos{background:#D5EEDD; color:#155C33;}
+#advance-hub-modal .aef-st-badge.aef-st-neg{background:var(--red-soft,#F4DEDD); color:#8E3A36;}

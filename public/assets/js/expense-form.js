@@ -13,9 +13,12 @@
        Lodging / Local Travelling bills ("bills"), approvals and payment;
      * api/get_expense_report.php?id=   the expenses drawn against it
        (date-wise) and their total.
-   Both answers must name the same request id, or nothing from them is shown.
+     * api/get_advance_settlement.php?request_id=  its settlement: advance
+       issued, the employee's total actual spend (entered in Upload Bills),
+       the remaining balance / outstanding amount and where it was carried.
+   Every answer must name the same request id, or nothing from it is shown.
    It writes nothing, and is separate from "View All Bills" (paid-bills.js):
-   the bills uploaded after payment are not read here.
+   the bills uploaded after payment are not read here (only their count).
 
    Actions: Close, Download PDF (html2pdf, A4), Print (A4, same layout).
    ===================================================================== */
@@ -126,8 +129,10 @@
     return n + " entr" + (n === 1 ? "y" : "ies") + (rej ? " \u00B7 " + rej + " rejected, not counted" : "");
   }
 
-  function build(req, rep, fileUrl) {
+  function build(req, rep, fileUrl, st) {
     var a = req.approval || {}, paid = a.paid || null;
+    var set = st && st.settlement ? st.settlement : null;   // api/get_advance_settlement.php
+    var settled = !!(set && set.paid && set.actual_spend != null);
     var expenses = rep && Array.isArray(rep.expenses) ? rep.expenses : null;
     var actual = rep ? num(rep.expenses_total) : null;
     var received = paid ? num(paid.amount) : 0;
@@ -159,7 +164,8 @@
     else if (Math.abs(balance) < 0.005) { balLabel = "Fully settled"; balKind = "ok"; }
     else if (balance > 0) { balLabel = money(balance) + " to be returned by employee"; balKind = "warn"; }
     else { balLabel = money(-balance) + " payable to employee"; balKind = "bad"; }
-    var cards = '<div class="ef-kpis ef-avoid">' +
+    var cin = set ? num(set.carried_in) : 0;
+    var cards = settled ? settleCards() : '<div class="ef-kpis ef-avoid">' +
       kpi("blue", "Advance Requested", money(requested), "Total estimate") +
       kpi(paid ? "green" : "grey", "Advance Received", paid ? money(received) : money(0), paid ? "Paid " + fmtDate(paid.on) : "Not paid yet") +
       kpi("navy", "Total Actual Expenses", actual == null ? DASH : money(actual), expenses ? entriesLabel(expenses) : "Not available") +
@@ -168,6 +174,25 @@
       "</div>";
     function kpi(tone, label, value, sub) {
       return '<div class="ef-kpi ef-t-' + tone + '"><div class="ef-kpi-k">' + esc(label) + '</div><div class="ef-kpi-v">' + value + '</div><div class="ef-kpi-s">' + esc(sub) + "</div></div>";
+    }
+    // Once the employee has entered the total actual spend: the settlement's figures.
+    function settleCards() {
+      var b = num(set.balance), fwd = carriedText();
+      var kind = b > 0.005 ? "green" : b < -0.005 ? "red" : "green";
+      return '<div class="ef-kpis ef-avoid">' +
+        kpi("blue", "Advance Requested", money(requested), cin ? "Travel " + money(set.travel_total) + (cin > 0 ? " − leftover " : " + overspent ") + money(Math.abs(cin)) : "Total estimate") +
+        kpi("green", "Advance Issued", money(set.advance_issued), set.paid_on ? "Paid " + fmtDate(set.paid_on) : "Paid") +
+        kpi("navy", "Total Actual Expenses", money(set.actual_spend), "Entered by the employee") +
+        kpi(kind, b < -0.005 ? "Outstanding Amount" : "Remaining Balance", money(Math.abs(b)), b > 0.005 ? "Leftover with the employee" : b < -0.005 ? "Overspent by the employee" : "Fully settled") +
+        kpi(Math.abs(b) < 0.005 ? "grey" : kind, "Balance Carried Forward", Math.abs(b) < 0.005 ? DASH : signedMoney(b), fwd) +
+        "</div>";
+    }
+    function signedMoney(v) { v = num(v); return (v > 0.005 ? "+" : v < -0.005 ? "−" : "") + money(Math.abs(v)); }
+    function carriedText() {
+      var out = set.carried_out_list || [], open = num(set.open_balance);
+      var parts = out.map(function (c) { return "to " + c.request_no + " (" + c.state_label + ")"; });
+      if (Math.abs(open) >= 0.005) parts.push((out.length ? signedMoney(open) + " " : "") + "to the employee's next request");
+      return parts.length ? parts.join("; ") : "Nothing to carry forward";
     }
 
     // ---- A. employee & trip
@@ -185,7 +210,11 @@
       "<tr><td>Out-station Travelling</td><td class=\"ef-r\">" + money(req.outstation_subtotal) + "</td></tr>" +
       "<tr><td>Boarding &amp; Lodging</td><td class=\"ef-r\">" + money(req.boarding_subtotal) + "</td></tr>" +
       "<tr><td>Local Travelling Allowance</td><td class=\"ef-r\">" + money(req.local_travel_subtotal) + "</td></tr>" +
-      '<tr class="ef-total"><td>Total Advance Requested</td><td class="ef-r">' + money(requested) + "</td></tr></tbody></table></div>";
+      (cin ? (set.carried_in_list || []).map(function (c) {
+        return '<tr><td class="' + (c.amount > 0 ? "ef-pos" : "ef-neg") + '">Previous ' + (c.amount > 0 ? "Leftover" : "Overspent") + " Adjustment" +
+          '<span class="ef-small">from ' + esc(c.request_no) + '</span></td><td class="ef-r ' + (c.amount > 0 ? "ef-pos" : "ef-neg") + '">' + (c.amount > 0 ? "−" : "+") + money(Math.abs(c.amount)) + "</td></tr>";
+      }).join("") : "") +
+      '<tr class="ef-total"><td>' + (cin ? "Net Advance Requested" : "Total Advance Requested") + '</td><td class="ef-r">' + money(requested) + "</td></tr></tbody></table></div>";
     var est = { boarding: num(req.food_amount), lodging: num(req.lodging_amount), travel: num(req.outstation_subtotal) + num(req.local_travel_subtotal), misc: 0 };
     var act = null;
     if (expenses && actual != null) {
@@ -207,7 +236,28 @@
       '<tr class="ef-total"><td>Total</td><td class="ef-r">' + money(estTotal) + '</td><td class="ef-r">' + (act ? money(actTotal) : DASH) +
         '</td><td class="ef-r' + (act && actTotal - estTotal > 0.005 ? " ef-neg" : "") + '">' + (act ? money(actTotal - estTotal) : DASH) + "</td></tr>" +
       "</tbody></table></div>" + (rep ? "" : '<p class="ef-note">The expenses drawn against this request could not be loaded, so actual figures are not shown.</p>') + "</div>";
-    var fin = cards + '<div class="ef-two">' + breakdown + vs + "</div>";
+    // Expense settlement (separate from View All Bills: only the bills' count is shown)
+    var settleBox = "";
+    if (set) {
+      var sb = set.balance == null ? null : num(set.balance), bills = st.bills || {};
+      var tone = sb == null ? "" : sb > 0.005 ? " ef-pos" : sb < -0.005 ? " ef-neg" : "";
+      settleBox = '<div class="ef-card ef-avoid ef-settle"><h3>Expense settlement</h3><table class="ef-t ef-t-kv"><tbody>' +
+        '<tr><td>Advance Requested</td><td class="ef-r">' + money(set.advance_requested) + "</td></tr>" +
+        (cin ? "<tr><td>Previous balance adjusted in this request" + '<span class="ef-small">' + (set.carried_in_list || []).map(function (c) {
+          return esc(c.request_no) + ": " + (c.amount > 0 ? "leftover " : "overspent ") + money(Math.abs(c.amount));
+        }).join("; ") + '</span></td><td class="ef-r ' + (cin > 0 ? "ef-pos" : "ef-neg") + '">' + signedMoney(cin) + "</td></tr>" : "") +
+        "<tr><td>Advance Issued</td><td class=\"ef-r\">" + (set.paid ? money(set.advance_issued) + (set.paid_on ? '<span class="ef-small">' + fmtDate(set.paid_on) + "</span>" : "") : "Not paid yet") + "</td></tr>" +
+        "<tr><td>Total Actual Expenses<span class=\"ef-small\">Entered by the employee in Upload Bills" + (set.settlement_updated_at ? " · updated " + esc(fmtDateTime(set.settlement_updated_at)) : "") + "</span></td>" +
+          '<td class="ef-r">' + (set.actual_spend == null ? "Not entered yet" : money(set.actual_spend)) + "</td></tr>" +
+        '<tr class="ef-total"><td class="' + tone.trim() + '">' + (sb != null && sb < -0.005 ? "Outstanding Amount (overspent)" : "Remaining Balance" + (sb != null && sb > 0.005 ? " (leftover)" : "")) +
+          (cin ? '<span class="ef-small">Advance issued ' + signedMoney(cin) + " previous balance − actual expenses</span>" : '<span class="ef-small">Advance issued − actual expenses</span>') + "</td>" +
+          '<td class="ef-r' + tone + '">' + (sb == null ? DASH : Math.abs(sb) < 0.005 ? money(0) + " · settled" : signedMoney(sb)) + "</td></tr>" +
+        (sb != null ? "<tr><td>Balance carried forward</td><td class=\"ef-r\">" + esc(carriedText()) + "</td></tr>" : "") +
+        "<tr><td>Expense bills uploaded</td><td class=\"ef-r\">" + num(bills.bills) + " bill" + (num(bills.bills) === 1 ? "" : "s") +
+          (num(bills.files) !== num(bills.bills) ? " · " + num(bills.files) + " files" : "") + '<span class="ef-small">See View All Bills</span></td></tr>' +
+        "</tbody></table></div>";
+    }
+    var fin = cards + settleBox + '<div class="ef-two">' + breakdown + vs + "</div>";
 
     // ---- C. out-station travelling
     var atts = Array.isArray(req.attachments) ? req.attachments : [];
@@ -371,6 +421,9 @@
     ".efd .ef-t .ef-r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}" +
     ".efd .ef-t .ef-nowrap{white-space:nowrap;}" +
     ".efd .ef-t .ef-neg{color:var(--r);}" +
+    ".efd .ef-t .ef-pos{color:var(--g);}" +
+    ".efd .ef-settle{margin-bottom:12px;}.efd .ef-settle .ef-t-kv td.ef-pos,.efd .ef-settle .ef-t-kv td.ef-neg{font-weight:700;}" +
+    ".efd .ef-settle tr.ef-total td.ef-pos{color:var(--g);background:var(--gb);}.efd .ef-settle tr.ef-total td.ef-neg{color:var(--r);background:var(--rb);}" +
     ".efd .ef-t tr.ef-total td{font-weight:700;background:#eef4fc;color:var(--n);border-bottom:none;}" +
     ".efd .ef-t tr.ef-rej td{color:#94a3b8;}" +
     ".efd .ef-t-kv td:first-child{color:var(--mu);}" +
@@ -573,6 +626,7 @@
     Promise.all([
       api("get_advance_request.php?id=" + id),
       api("get_expense_report.php?id=" + id).catch(function () { return null; }),
+      api("get_advance_settlement.php?request_id=" + id).catch(function () { return null; }),
     ]).then(function (res) {
       if (!document.body.contains(m) || m.__efToken !== token) return;
       var req = res[0] && res[0].request;
@@ -580,7 +634,9 @@
       var rep = res[1];
       // only the same request's report; never another one's figures
       if (rep && (!rep.request || Number(rep.request.id) !== id)) rep = null;
-      var html = build(req, rep, fileUrl);
+      var st = res[2];
+      if (st && (!st.settlement || Number(st.settlement.request_id) !== id)) st = null;
+      var html = build(req, rep, fileUrl, st);
       current = { req: req, html: html };
       m.querySelector(".ef-sheet").innerHTML = html;
       m.querySelector(".ef-bar-t").textContent = "Expense Form — " + (req.request_no || "") + (req.employee_name ? " · " + req.employee_name : "");

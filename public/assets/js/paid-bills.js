@@ -56,7 +56,25 @@
     "#pb-modal .pb-prog-bar{height:100%;width:0;background:var(--ok,#2F7A4F);transition:width .2s;}" +
     "#pb-modal .pb-msg.err{color:var(--red,#B85450);}" +
     "#pb-modal .pb-msg.ok{color:var(--ok,#2F7A4F);}" +
-    "@media (max-width:480px){#pb-modal .pb-row .row-2{grid-template-columns:1fr;}}";
+    "@media (max-width:480px){#pb-modal .pb-row .row-2{grid-template-columns:1fr;}}" +
+    // Expense Settlement Details (Upload Bills only)
+    "#pb-modal .pb-settle{border:1px solid var(--line,#dbe3ea);border-left:4px solid var(--deep-2,#1B4688);border-radius:12px;padding:10px 12px;margin:0 0 6px;background:#F8FAFD;}" +
+    "#pb-modal .pb-settle.pos{border-left-color:#1E7B45;}#pb-modal .pb-settle.neg{border-left-color:var(--red,#B85450);}" +
+    "#pb-modal .pb-settle .pb-sec{margin:0 0 8px;}" +
+    "#pb-modal .pb-set-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start;}" +
+    "#pb-modal .pb-set-cell label,#pb-modal .pb-set-k{display:block;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#5b6b7f);margin:0 0 4px;}" +
+    "#pb-modal .pb-set-ro,#pb-modal .pb-set-cell input{display:block;width:100%;box-sizing:border-box;height:38px;padding:0 10px;border:1px solid var(--line,#dbe3ea);border-radius:8px;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;line-height:36px;}" +
+    "#pb-modal .pb-set-ro{background:#EEF2F8;color:#42506A;}" +
+    "#pb-modal .pb-set-cell input{background:#fff;color:var(--ink,#16243a);}" +
+    "#pb-modal .pb-set-cell input[aria-invalid=true]{border-color:var(--red,#B85450);}" +
+    "#pb-modal .pb-set-bal{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2;color:var(--ink,#16243a);}" +
+    "#pb-modal .pb-set-badge{display:inline-block;margin-top:4px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.03em;background:#E2E9F4;color:#2E4A70;}" +
+    "#pb-modal .pos .pb-set-bal{color:#1E7B45;}#pb-modal .neg .pb-set-bal{color:var(--red,#B85450);}" +
+    "#pb-modal .pb-set-badge.pos{background:#D5EEDD;color:#155C33;}#pb-modal .pb-set-badge.neg{background:#F4DEDD;color:#8E3A36;}" +
+    "#pb-modal .pb-set-note{font-size:12.5px;color:var(--muted,#5b6b7f);margin:6px 0 0;line-height:1.45;}" +
+    "#pb-modal .pb-set-note b{color:var(--ink,#16243a);}" +
+    "#pb-modal .pb-set-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;}" +
+    "@media (max-width:560px){#pb-modal .pb-set-grid{grid-template-columns:1fr;}}";
 
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
@@ -72,6 +90,7 @@
   function call(path, opts) {
     opts = opts || {};
     var headers = { "X-Session-Token": token() };
+    if (opts.json) headers["Content-Type"] = "application/json";
     return fetch(API + path, { method: opts.method || "GET", headers: headers, body: opts.body }).then(function (res) {
       return res.json().catch(function () { throw new Error("Server returned an invalid response"); }).then(function (j) {
         if (!j || !j.ok) throw new Error((j && j.error) || "Request failed");
@@ -118,6 +137,7 @@
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && el && !el.classList.contains("hidden")) close(); });
     el.querySelector("#pb-body").addEventListener("click", onBodyClick);
     el.querySelector("#pb-body").addEventListener("change", onBodyChange);
+    el.querySelector("#pb-body").addEventListener("input", onSettleInput);
     return el;
   }
 
@@ -135,7 +155,7 @@
     build();
     lastFocus = document.activeElement;
     freeUrls();
-    cur = { id: Number(requestId), opts: opts || {}, data: null };
+    cur = { id: Number(requestId), opts: opts || {}, data: null, settle: null, settleErr: "", draft: null };
     el.querySelector("#pb-title").textContent = "Expense Bills";
     el.querySelector("#pb-body").innerHTML = '<p class="empty-note">Loading…</p>';
     el.classList.remove("hidden");
@@ -207,6 +227,7 @@
 
     if (d.can_upload) {
       rowSeq = 1;
+      html += '<div class="pb-settle" id="pb-settle"><p class="empty-note">Loading the settlement…</p></div>';
       html += '<div class="pb-sec">Upload actual expense bills</div>' +
         '<div id="pb-rows">' + rowHtml(1) + "</div>" +
         '<div class="pb-acts"><button type="button" class="btn-small" id="pb-add">+ Add another bill</button>' +
@@ -222,6 +243,141 @@
       : '<div class="pb-empty">' + EMPTY + "</div>";
     el.querySelector("#pb-body").innerHTML = html;
     if (msg) setMsg(msg, "ok");
+    if (d.can_upload) { if (cur.settle || cur.settleErr) drawSettle(); else loadSettle(); }
+  }
+
+  // ---- Expense Settlement Details (Upload Bills): the employee's TOTAL actual
+  // spend against the advance issued. The server (api/save_advance_settlement.php)
+  // checks the amount and works out the balance; this only previews it.
+  function amt(v) {
+    v = Math.abs(Math.round((Number(v) || 0) * 100) / 100);
+    return "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  }
+  function signed(v) { return (v > 0.005 ? "+" : v < -0.005 ? "−" : "") + amt(v); }
+  function spendValue(raw) {
+    raw = String(raw == null ? "" : raw).replace(/[,₹\s]/g, "");
+    if (raw === "") return { empty: true };
+    if (!/^\d{1,10}(\.\d{1,2})?$/.test(raw)) return { err: "Enter the total actual spend as an amount in rupees, e.g. 8000 or 8000.50." };
+    var v = Math.round(parseFloat(raw) * 100) / 100;
+    if (v > 10000000) return { err: "The total actual spend cannot be more than ₹1,00,00,000." };
+    return { v: v };
+  }
+  function loadSettle() {
+    var mine = cur;
+    call("get_advance_settlement.php?request_id=" + encodeURIComponent(mine.id)).then(function (d) {
+      if (cur !== mine) return;
+      mine.settle = d.settlement; mine.canEdit = !!d.can_edit; mine.settleErr = "";
+      drawSettle();
+    }).catch(function (e) {
+      if (cur !== mine) return;
+      mine.settleErr = e.message || "Could not load the settlement.";
+      drawSettle();
+    });
+  }
+  function drawSettle(msg, kind) {
+    var box = el.querySelector("#pb-settle");
+    if (!box || !cur) return;
+    var f = cur.settle;
+    if (!f) {
+      box.className = "pb-settle";
+      box.innerHTML = '<div class="pb-sec">Expense Settlement Details</div><p class="pb-msg err">' + esc(cur.settleErr) +
+        ' <button type="button" class="btn-small" id="pb-set-retry" style="margin-top:0;">Try again</button></p>';
+      return;
+    }
+    var val = cur.draft != null ? cur.draft : (f.actual_spend == null ? "" : String(f.actual_spend));
+    var hasIn = Math.abs(f.carried_in || 0) >= 0.005;
+    var html = '<div class="pb-sec">Expense Settlement Details</div>' +
+      '<div class="pb-set-grid">' +
+      '<div class="pb-set-cell"><span class="pb-set-k">Advance Issued</span><div class="pb-set-ro" aria-readonly="true">' + amt(f.advance_issued) + "</div></div>" +
+      '<div class="pb-set-cell"><label for="pb-set-spend">Total Actual Spend (₹)</label>' +
+      '<input type="text" id="pb-set-spend" inputmode="decimal" autocomplete="off" maxlength="16" placeholder="e.g. 8000" value="' + esc(val) + '"' + (cur.canEdit ? "" : " disabled") + "></div>" +
+      '<div class="pb-set-cell" aria-live="polite"><span class="pb-set-k">Balance</span><div class="pb-set-bal" id="pb-set-bal"></div><span class="pb-set-badge" id="pb-set-badge"></span></div>' +
+      "</div>" +
+      '<p class="pb-set-note">' + (hasIn
+        ? "Balance = Advance Issued " + amt(f.advance_issued) + " + previous balance <b>" + signed(f.carried_in) + "</b> (" +
+          f.carried_in_list.map(function (c) { return esc(c.request_no); }).join(", ") + ") − Total Actual Spend."
+        : "Balance = Advance Issued − Total Actual Spend.") +
+      " Enter the total actual amount spent for this request; you can update it later, e.g. after uploading more bills." +
+      (cur.data && cur.data.bills && cur.data.bills.length ? " Total of the bills uploaded so far: <b>" + money(cur.data.total) + "</b>." : "") + "</p>" +
+      '<p class="pb-set-note" id="pb-set-fwd"></p>';
+    if (cur.canEdit) {
+      html += '<div class="pb-set-acts"><button type="button" class="btn-primary" id="pb-set-save" style="width:auto;margin:0;">Save Actual Spend</button>' +
+        '<span class="pb-msg hidden" id="pb-set-msg" style="margin:0;"></span></div>';
+    }
+    if (f.settlement_updated_at) html += '<p class="pb-set-note">Last saved: ' + esc(String(f.settlement_updated_at).slice(0, 16)) + "</p>";
+    box.innerHTML = html;
+    previewSettle();
+    if (msg) setSettleMsg(msg, kind);
+  }
+  function previewSettle() {
+    var f = cur && cur.settle, box = el.querySelector("#pb-settle");
+    if (!f || !box) return;
+    var input = el.querySelector("#pb-set-spend"), p = spendValue(input ? input.value : "");
+    var bal = el.querySelector("#pb-set-bal"), badge = el.querySelector("#pb-set-badge"), fwd = el.querySelector("#pb-set-fwd");
+    if (input) input.setAttribute("aria-invalid", p.err ? "true" : "false");
+    var kind = "", b = null;
+    if (p.empty) { bal.textContent = "—"; badge.textContent = "Enter the total actual spend"; }
+    else if (p.err) { bal.textContent = "—"; badge.textContent = "Check the amount"; }
+    else {
+      b = Math.round(((Number(f.advance_issued) || 0) + (Number(f.carried_in) || 0) - p.v) * 100) / 100;
+      kind = b > 0.005 ? "pos" : b < -0.005 ? "neg" : "";
+      bal.textContent = kind ? signed(b) : "₹0";
+      badge.textContent = kind === "pos" ? amt(b) + " LEFTOVER" : kind === "neg" ? amt(b) + " OVERSPENT" : "FULLY SETTLED";
+    }
+    box.className = "pb-settle" + (kind ? " " + kind : "");
+    badge.className = "pb-set-badge" + (kind ? " " + kind : "");
+    // where the balance goes: what was already carried into a later request, and the rest
+    var lines = [];
+    var out = f.carried_out_list || [], outSum = 0;
+    out.forEach(function (c) {
+      outSum += Number(c.amount) || 0;
+      lines.push(signed(c.amount) + " already carried forward to <b>" + esc(c.request_no) + "</b> (" + esc(c.state_label) + ").");
+    });
+    if (b != null) {
+      var open = Math.round((b - outSum) * 100) / 100;
+      if (Math.abs(open) >= 0.005) {
+        lines.push("<b>" + signed(open) + "</b> " + (open > 0 ? "leftover" : "overspent") + " will be " + (open > 0 ? "deducted from" : "added to") +
+          " your next Advance Expense Request automatically" + (out.length ? " (in addition to the amount already carried forward)" : "") + ".");
+      }
+    }
+    if (p.err) lines.unshift('<span style="color:var(--red,#B85450);">' + esc(p.err) + "</span>");
+    fwd.innerHTML = lines.join("<br>");
+    fwd.classList.toggle("hidden", !lines.length);
+  }
+  function onSettleInput(e) {
+    if (!cur || !e.target || e.target.id !== "pb-set-spend") return;
+    cur.draft = e.target.value;
+    setSettleMsg("", "");
+    previewSettle();
+  }
+  function setSettleMsg(text, kind) {
+    var m = el.querySelector("#pb-set-msg");
+    if (!m) return;
+    m.textContent = text;
+    m.className = "pb-msg" + (kind ? " " + kind : "") + (text ? "" : " hidden");
+  }
+  var settleBusy = false;
+  function saveSettle(btn) {
+    if (settleBusy || !cur || !cur.settle) return;
+    var p = spendValue(el.querySelector("#pb-set-spend").value);
+    if (p.empty) { setSettleMsg("Enter the total actual amount spent.", "err"); return; }
+    if (p.err) { setSettleMsg(p.err, "err"); return; }
+    settleBusy = true; btn.disabled = true; btn.textContent = "Saving…";
+    var mine = cur;
+    call("save_advance_settlement.php", { method: "POST", json: true, body: JSON.stringify({ request_id: mine.id, actual_spend: p.v.toFixed(2) }) }).then(function (j) {
+      if (cur !== mine) return;
+      mine.settle = j.settlement; mine.draft = null;
+      drawSettle(j.message || "Actual spend saved.", "ok");
+      if (mine.opts.onSettle) { try { mine.opts.onSettle(j.settlement); } catch (e) { /* list refresh only */ } }
+    }).catch(function (e) {
+      if (cur !== mine) return;
+      setSettleMsg(e.message, "err");
+    }).then(function () {
+      settleBusy = false;
+      if (cur !== mine) return;
+      var b2 = el.querySelector("#pb-set-save");
+      if (b2) { b2.disabled = false; b2.textContent = "Save Actual Spend"; }
+    });
   }
 
   function setMsg(text, kind) {
@@ -240,6 +396,8 @@
       return;
     }
     if (b.id === "pb-upload") { upload(b); return; }
+    if (b.id === "pb-set-save") { saveSettle(b); return; }
+    if (b.id === "pb-set-retry") { cur.settleErr = ""; el.querySelector("#pb-settle").innerHTML = '<p class="empty-note">Loading the settlement…</p>'; loadSettle(); return; }
     if (b.hasAttribute("data-pb-unsel")) {
       if (busy) return;
       var r0 = b.closest(".pb-row");

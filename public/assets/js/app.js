@@ -337,7 +337,8 @@
       " \u00B7 by " + esc(p.by || "") + "</div>";
   }
   var HIST_LABEL = { created: "Request created", approved: "Approved", fully_approved: "Sent to Accounts", rejected: "Rejected",
-    approvals_reset: "Edited \u2014 approvals cleared", paid: "Payment recorded" };
+    approvals_reset: "Edited \u2014 approvals cleared", paid: "Payment recorded",
+    carry_forward: "Previous balance adjusted", carry_forward_released: "Previous balance adjustment released", settlement: "Actual spend entered" };
   function historyHtml(r) {
     return (r.history || []).map(function (h) {
       return "<div>" + esc(String(h.created_at).slice(0, 16)) + " \u2014 " + esc(HIST_LABEL[h.event] || h.event) +
@@ -1482,6 +1483,7 @@
       '<div class="rc-sub">' + esc(r.purpose_of_travel || "") + " \u00B7 " + esc(r.travel_from || "") + " \u2192 " + esc(r.travel_to || "") + "</div>" +
       '<div class="rc-sub">' + esc(r.date_from) + " to " + esc(r.date_to) + " \u00B7 " + money(r.total_advance_requested) + "</div>" +
       advApprovalLine(r) + paidNote(a) +
+      (showEmployee ? "" : '<div class="aef-settle hidden" data-adv-settle="' + r.id + '"></div>') +
       '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">' +
       '<button class="btn-small" data-adv-view="' + r.id + '">View</button>' +
       (a.can_approve ? '<button class="btn-small" data-adv-approve="' + r.id + '" style="border-color:var(--success);color:var(--success);">Approve as ' + esc(a.my_slot_label || "") + "</button>" : "") +
@@ -1557,6 +1559,7 @@
         ? data.requests.map(function (r) { return advReqItemHtml(r, false); }).join("")
         : '<p class="empty-note">No advance requests submitted yet.</p>';
       wireAdvReqButtons(list);
+      advSettleDecorate(list);
       var wf = data.workflow || {};
       $("adv-import-bar").classList.toggle("hidden", !wf.is_approver);
       $("adv-tally-section").classList.toggle("hidden", !wf.is_approver);
@@ -2038,6 +2041,7 @@
     $("btn-adv-report-print").classList.toggle("hidden", !req);
 
     setAdvFormEditable(editable);
+    advCfLoad(req, editable);
     recalcAdvForm();
   }
 
@@ -2100,6 +2104,189 @@
     $("adv-sum-2").textContent = money(boardingSubtotal);
     $("adv-sum-3").textContent = money(localSubtotal);
     $("adv-grand-total").textContent = money(total);
+    advCfRender(total);
+  }
+
+  // ---------------- previous advance balance & carry-forward ----------------
+  // The employee's previous settlement balance (api/get_advance_settlement.php):
+  // a box above the expense sections and its own line in the summary, so the
+  // employee sees how the requested amount is reached:
+  //   new travel expenses − previous leftover + previous overspent = net request.
+  // The server applies it once the request is saved
+  // (api/apply_advance_carry_forward.php) and stores the net total; what is
+  // drawn here only previews that, with the same rule (a leftover larger than
+  // the request is not deducted and stays for a later one).
+  var advCf = null;        // { mode: new|edit|view, applied, open, inProgress, error }
+  var advCfSeq = 0;
+  var advBaseTotal = 0;    // the request's own sections (1 + 2 + 3)
+  function cfRound(v) { return Math.round((Number(v) || 0) * 100) / 100; }
+  function cfAmt(v) {
+    v = Math.abs(cfRound(v));
+    return "\u20B9" + v.toLocaleString("en-IN", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  }
+  function cfSigned(v) { v = cfRound(v); return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + cfAmt(v); }
+  function cfSum(list) { return cfRound(list.reduce(function (t, c) { return t + (Number(c.amount) || 0); }, 0)); }
+  function advCfPick(base, existing, fresh) {
+    var deb = function (l) { return l.filter(function (c) { return Number(c.amount) < 0; }); };
+    var cre = function (l) { return l.filter(function (c) { return Number(c.amount) > 0; }); };
+    if (base - cfSum(existing) - cfSum(fresh) >= 0.01) return { use: existing.concat(fresh), skipped: [] };
+    if (base - cfSum(existing) - cfSum(deb(fresh)) >= 0.01) return { use: existing.concat(deb(fresh)), skipped: cre(fresh) };
+    return { use: deb(existing).concat(deb(fresh)), skipped: cre(existing).concat(cre(fresh)) };
+  }
+  function advCfLoad(req, editable) {
+    var seq = ++advCfSeq;
+    advCf = null;
+    var me = state.user ? Number(state.user.id) : 0;
+    var mode = !req ? "new" : (editable && (req.user_id == null || Number(req.user_id) === me) ? "edit" : "view");
+    var path = mode === "new" ? "get_advance_settlement.php?mine=1"
+      : mode === "edit" ? "get_advance_settlement.php?mine=1&for_request=" + req.id
+      : "get_advance_settlement.php?request_id=" + req.id;
+    api(path).then(function (d) {
+      if (seq !== advCfSeq) return;
+      advCf = mode === "view"
+        ? { mode: mode, applied: (d.settlement && d.settlement.carried_in_list) || [], open: [], inProgress: [] }
+        : { mode: mode, applied: d.applied || [], inProgress: d.in_progress || [],
+            open: (d.open || []).map(function (o) {
+              return { request_id: o.request_id, request_no: o.request_no, amount: o.open_balance, advance_issued: o.advance_issued, actual_spend: o.actual_spend, carried_in: o.carried_in };
+            }) };
+      recalcAdvForm();
+    }).catch(function (e) {
+      if (seq !== advCfSeq) return;
+      advCf = mode === "view" ? null : { mode: mode, applied: [], open: [], inProgress: [], error: e.message };
+      recalcAdvForm();
+    });
+  }
+  function advCfRender(base) {
+    advBaseTotal = base;
+    var mode = advCf ? advCf.mode : "";
+    var existing = advCf ? advCf.applied : [];
+    var fresh = advCf && mode !== "view" ? advCf.open : [];
+    var pick = mode === "view" || base <= 0 ? { use: existing.concat(fresh), skipped: [] } : advCfPick(base, existing, fresh);
+    var carried = cfSum(pick.use);            // + leftover credit, − overspent
+    var show = Math.abs(carried) >= 0.005;
+    var row = $("adv-cf-row");
+    $("adv-cf-travel-row").classList.toggle("hidden", !show);
+    row.className = "detail-row aef-cf-row" + (show ? (carried > 0 ? " aef-pb-pos" : " aef-pb-neg") : " hidden");
+    $("adv-total-label").textContent = show ? "NET NEW ADVANCE REQUESTED (Rs.)" : "TOTAL ADVANCE REQUESTED (Rs.)";
+    if (show) {
+      var from = [];
+      pick.use.forEach(function (c) { if (from.indexOf(c.request_no) < 0) from.push(c.request_no); });
+      $("adv-cf-travel").textContent = money(base);
+      $("adv-cf-label").textContent = carried > 0 ? "Previous Leftover Adjustment" : "Previous Overspent Adjustment";
+      $("adv-cf-from").textContent = "from " + from.join(", ");
+      $("adv-cf-amt").textContent = (carried > 0 ? "\u2212" : "+") + cfAmt(carried);
+      $("adv-grand-total").textContent = money(Math.max(0, cfRound(base - carried)));
+    }
+
+    var box = $("adv-prevbal");
+    if (mode !== "new" && mode !== "edit") { box.classList.add("hidden"); return; }
+    box.classList.remove("hidden");
+    if (advCf.error) {
+      box.className = "aef-card aef-prevbal";
+      $("adv-prevbal-amt").textContent = "\u2014";
+      $("adv-prevbal-badge").textContent = "Not available";
+      $("adv-prevbal-note").innerHTML = "<p>Your previous advance balance could not be loaded (" + esc(advCf.error) + "). It is checked again when you submit.</p>";
+      return;
+    }
+    var bal = cfRound(cfSum(existing) + cfSum(fresh));
+    var kind = bal > 0.005 ? "pos" : bal < -0.005 ? "neg" : "";
+    box.className = "aef-card aef-prevbal" + (kind ? " aef-pb-" + kind : "");
+    $("adv-prevbal-amt").textContent = kind ? cfSigned(bal) : "\u20B90";
+    $("adv-prevbal-badge").textContent = kind === "pos" ? "Leftover amount" : kind === "neg" ? "Overspent amount" : "No balance";
+    var lines = [];
+    fresh.forEach(function (o) {
+      lines.push(esc(o.request_no) + ": advance issued " + cfAmt(o.advance_issued) + (o.carried_in ? " (" + cfSigned(o.carried_in) + " previous balance)" : "") +
+        ", actual spend " + cfAmt(o.actual_spend) + " \u2192 " + (o.amount > 0 ? "leftover " : "overspent ") + cfAmt(o.amount));
+    });
+    existing.forEach(function (c) {
+      lines.push(esc(c.request_no) + ": " + (c.amount > 0 ? "leftover " : "overspent ") + cfAmt(c.amount) + " \u2014 already adjusted in this request");
+    });
+    var html = lines.map(function (l) { return "<p>" + l + "</p>"; }).join("");
+    html += "<p>" + (kind === "pos" ? "Remaining from your previous advance settlement. It is deducted from this request automatically."
+      : kind === "neg" ? "Outstanding amount from your previous advance settlement. It is added to this request automatically."
+      : "No previous settlement balance to adjust.") + "</p>";
+    if (pick.skipped.length && base > 0) {
+      html += '<p class="aef-pb-warn">The leftover (' + cfAmt(cfSum(pick.skipped)) + ") is more than this request\u2019s travel expenses, so it is not deducted here \u2014 it stays for your next request.</p>";
+    }
+    (advCf.inProgress || []).forEach(function (c) {
+      html += "<p>" + cfAmt(c.amount) + " " + (c.amount > 0 ? "leftover" : "overspent") + " from " + esc(c.source_no) + " is already adjusted in " + esc(c.request_no) + " (" + esc(c.state_label) + ").</p>";
+    });
+    $("adv-prevbal-note").innerHTML = html;
+  }
+  // After add_/update_advance_request.php succeeded: the server carries the
+  // previous balance into the request. Resolves with the total for the toast.
+  function advCfAfterSave(data, editingId) {
+    var needed = !advCf || advCf.error || advCf.applied.length || advCf.open.length;
+    if (!needed) return Promise.resolve(money(data.total_advance_requested));
+    var idP = editingId ? Promise.resolve(editingId) : advCfNewId(data);
+    return idP.then(function (id) {
+      if (!id) throw new Error("the new request could not be found");
+      return api("apply_advance_carry_forward.php", { method: "POST", body: { request_id: id } });
+    }).then(function (r) {
+      var t = money(r.total);
+      if (Math.abs(r.adjustment) >= 0.005) {
+        t += " (travel " + money(r.travel_total) + (r.adjustment < 0 ? " \u2212 previous leftover " : " + previous overspent ") + cfAmt(r.adjustment) + ")";
+      }
+      return t;
+    }).catch(function (e) {
+      window.alert("Your Advance Expense Request was saved, but your previous advance balance could not be adjusted in it: " + e.message +
+        "\n\nOpen the request and save it again, or contact Gajanan.");
+      return money(data.total_advance_requested);
+    });
+  }
+  function advCfNewId(data) {
+    var id = Number(data && (data.id || data.request_id || (data.request && data.request.id))) || 0;
+    if (id) return Promise.resolve(id);
+    var me = state.user ? Number(state.user.id) : 0;
+    return api("get_advance_requests.php").then(function (d) {
+      var mine = (d.requests || []).filter(function (r) {
+        return r.status === "pending" && (r.user_id == null || Number(r.user_id) === me) && (!data || !data.request_no || r.request_no === data.request_no);
+      }).sort(function (a, b) { return Number(b.id) - Number(a.id); });
+      return mine.length ? Number(mine[0].id) : 0;
+    });
+  }
+  // My Advance Requests: advance issued, actual spend, balance and where it was carried.
+  function advSettleDecorate(list) {
+    var slots = list ? list.querySelectorAll("[data-adv-settle]") : [];
+    if (!slots.length) return;
+    api("get_advance_settlement.php?mine=1").then(function (d) {
+      var reqs = d.requests || {};
+      Array.prototype.forEach.call(slots, function (el) {
+        var f = reqs[el.getAttribute("data-adv-settle")];
+        var html = f ? advSettleHtml(f) : "";
+        el.innerHTML = html;
+        el.classList.toggle("hidden", !html);
+      });
+    }).catch(function () { /* the list stays as it is */ });
+  }
+  function advSettleHtml(f) {
+    var out = [], tone = function (v) { return v > 0.005 ? "aef-st-pos" : v < -0.005 ? "aef-st-neg" : "aef-st-zero"; };
+    if (f.carried_in_list && f.carried_in_list.length) {
+      out.push('<div class="aef-st-line">New travel expenses <b>' + cfAmt(f.travel_total) + "</b> \u00B7 " + f.carried_in_list.map(function (c) {
+        return "previous " + (c.amount > 0 ? "leftover" : "overspent") + " adjustment <b class=\"" + tone(c.amount) + "\">" + (c.amount > 0 ? "\u2212" : "+") + cfAmt(c.amount) + "</b> (" + esc(c.request_no) + ")";
+      }).join(" \u00B7 ") + "</div>");
+    }
+    if (f.paid) {
+      var row = "<span>Advance Issued: <b>" + cfAmt(f.advance_issued) + "</b></span>";
+      if (Math.abs(f.carried_in) >= 0.005) row += "<span>Previous balance: <b>" + cfSigned(f.carried_in) + "</b></span>";
+      if (f.actual_spend == null) {
+        row += '<span class="aef-st-muted">Actual Spend: not entered yet \u2014 enter it in Upload Bills</span>';
+      } else {
+        var k = f.balance > 0.005 ? "Leftover" : f.balance < -0.005 ? "Overspent" : "Settled";
+        row += "<span>Actual Spend: <b>" + cfAmt(f.actual_spend) + "</b></span>" +
+          '<span>Balance: <b class="' + tone(f.balance) + '">' + (k === "Settled" ? "\u20B90" : cfSigned(f.balance)) + '</b> <em class="aef-st-badge ' + tone(f.balance) + '">' + k + "</em></span>";
+      }
+      out.push('<div class="aef-st-row">' + row + "</div>");
+      if (f.actual_spend != null) {
+        (f.carried_out_list || []).forEach(function (c) {
+          out.push('<div class="aef-st-line">Balance Carried Forward: <b class="' + tone(c.amount) + '">' + cfSigned(c.amount) + "</b> \u2192 " + esc(c.request_no) + " (" + esc(c.state_label) + ")</div>");
+        });
+        if (Math.abs(f.open_balance) >= 0.005) {
+          out.push('<div class="aef-st-line">Balance Carried Forward: <b class="' + tone(f.open_balance) + '">' + cfSigned(f.open_balance) + "</b> \u2014 adjusted automatically in your next Advance Expense Request</div>");
+        }
+      }
+    }
+    return out.join("");
   }
 
   ["adv-days-bl", "adv-days-ta", "adv-own-vehicle-used", "adv-vehicle-rate", "adv-km", "adv-taxi-amount", "adv-rented-amount", "adv-auto-amount",
@@ -2127,7 +2314,7 @@
     if (Number(daysBL) < 0) { $("adv-form-error").textContent = "No. of Days (Outstation) cannot be negative"; return; }
     if (Number(daysTA) < 0) { $("adv-form-error").textContent = "No. of TA Days cannot be negative"; return; }
     recalcAdvForm();
-    if (!(parseFloat($("adv-grand-total").textContent.replace(/[^0-9.]/g, "")) > 0)) {
+    if (!(advBaseTotal > 0)) {
       $("adv-form-error").textContent = "Enter an amount in at least one section"; return;
     }
     var vehicleUsed = $("adv-own-vehicle-used").value === "yes";
@@ -2173,10 +2360,13 @@
     btn.disabled = true;
     advHasPendingRequest(!advEditingId).then(function (pending) {
       if (pending) { showAdvPendingPopup(pending); return; }
+      var editingId = advEditingId;
       return apiUpload(advEditingId ? "update_advance_request.php" : "add_advance_request.php", fd).then(function (data) {
-        toast("Advance Expense Request " + (advEditingId ? "updated" : "submitted") + " \u2713 Total: " + money(data.total_advance_requested));
-        loadMyAdvanceRequestOptions();
-        showAdvListView();
+        return advCfAfterSave(data, editingId).then(function (totalText) {
+          toast("Advance Expense Request " + (editingId ? "updated" : "submitted") + " \u2713 Total: " + totalText);
+          loadMyAdvanceRequestOptions();
+          showAdvListView();
+        });
       }).catch(function (err) {
         if (!advEditingId && ADV_PENDING_ERROR.test(err.message || "")) { showAdvPendingPopup(); return; }
         $("adv-form-error").textContent = err.message;
@@ -2207,10 +2397,11 @@
     return !!(r.approval && r.approval.paid) && (r.user_id == null || Number(r.user_id) === me);
   }
   function openPaidBills(id) {
-    if (window.SRPaidBills) { window.SRPaidBills.open(id); return; }
+    var opts = { onSettle: function () { if (!$("adv-list-view").classList.contains("hidden")) advSettleDecorate($("adv-req-list")); } };
+    if (window.SRPaidBills) { window.SRPaidBills.open(id, opts); return; }
     var sc = document.createElement("script");
     sc.src = "assets/js/paid-bills.js";
-    sc.onload = function () { if (window.SRPaidBills) window.SRPaidBills.open(id); };
+    sc.onload = function () { if (window.SRPaidBills) window.SRPaidBills.open(id, opts); };
     sc.onerror = function () { toast("Could not open the bills. Please reload the app."); };
     document.head.appendChild(sc);
   }
