@@ -74,7 +74,14 @@
     "#pb-modal .pb-set-note{font-size:12.5px;color:var(--muted,#5b6b7f);margin:6px 0 0;line-height:1.45;}" +
     "#pb-modal .pb-set-note b{color:var(--ink,#16243a);}" +
     "#pb-modal .pb-set-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;}" +
-    "@media (max-width:560px){#pb-modal .pb-set-grid{grid-template-columns:1fr;}}";
+    "@media (max-width:560px){#pb-modal .pb-set-grid{grid-template-columns:1fr;}}" +
+    // settlement report email status (Upload Bills only)
+    "#pb-modal .pb-notify{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;margin:10px 0 2px;padding:8px 10px;border:1px solid #D2DCEA;border-radius:8px;background:#EEF3FA;color:#2E4A70;font-size:12.5px;line-height:1.45;}" +
+    "#pb-modal .pb-notify.ok{background:#E3F2E8;border-color:#B9DEC6;color:#155C33;}" +
+    "#pb-modal .pb-notify.err{background:#F8E6E5;border-color:#E8C3C1;color:#8E3A36;}" +
+    "#pb-modal .pb-notify.warn{background:#FFF4DC;border-color:#EFD9A6;color:#6F4D0E;}" +
+    "#pb-modal .pb-notify-txt{flex:1 1 240px;}" +
+    "#pb-modal .pb-notify .btn-small{margin-top:0;white-space:nowrap;}";
 
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
@@ -155,7 +162,7 @@
     build();
     lastFocus = document.activeElement;
     freeUrls();
-    cur = { id: Number(requestId), opts: opts || {}, data: null, settle: null, settleErr: "", draft: null };
+    cur = { id: Number(requestId), opts: opts || {}, data: null, settle: null, settleErr: "", draft: null, notify: null, notifyBusy: false };
     el.querySelector("#pb-title").textContent = "Expense Bills";
     el.querySelector("#pb-body").innerHTML = '<p class="empty-note">Loading…</p>';
     el.classList.remove("hidden");
@@ -243,7 +250,8 @@
       : '<div class="pb-empty">' + EMPTY + "</div>";
     el.querySelector("#pb-body").innerHTML = html;
     if (msg) setMsg(msg, "ok");
-    if (d.can_upload) { if (cur.settle || cur.settleErr) drawSettle(); else loadSettle(); }
+    // render(msg) gets a message only after an upload in which every file was saved
+    if (d.can_upload) { if (cur.settle || cur.settleErr) { drawSettle(); loadNotify(!!msg); } else loadSettle(); }
   }
 
   // ---- Expense Settlement Details (Upload Bills): the employee's TOTAL actual
@@ -268,6 +276,7 @@
       if (cur !== mine) return;
       mine.settle = d.settlement; mine.canEdit = !!d.can_edit; mine.settleErr = "";
       drawSettle();
+      loadNotify(false);
     }).catch(function (e) {
       if (cur !== mine) return;
       mine.settleErr = e.message || "Could not load the settlement.";
@@ -305,9 +314,11 @@
         '<span class="pb-msg hidden" id="pb-set-msg" style="margin:0;"></span></div>';
     }
     if (f.settlement_updated_at) html += '<p class="pb-set-note">Last saved: ' + esc(String(f.settlement_updated_at).slice(0, 16)) + "</p>";
+    if (cur.canEdit) html += '<div class="pb-notify hidden" id="pb-notify" role="status" aria-live="polite"></div>';
     box.innerHTML = html;
     previewSettle();
     if (msg) setSettleMsg(msg, kind);
+    drawNotify();
   }
   function previewSettle() {
     var f = cur && cur.settle, box = el.querySelector("#pb-settle");
@@ -369,6 +380,8 @@
       mine.settle = j.settlement; mine.draft = null;
       drawSettle(j.message || "Actual spend saved.", "ok");
       if (mine.opts.onSettle) { try { mine.opts.onSettle(j.settlement); } catch (e) { /* list refresh only */ } }
+      // saved: email the settlement report (the server sends each version once)
+      if (mine.data && mine.data.bills && mine.data.bills.length) sendReport(); else loadNotify(false);
     }).catch(function (e) {
       if (cur !== mine) return;
       setSettleMsg(e.message, "err");
@@ -377,6 +390,73 @@
       if (cur !== mine) return;
       var b2 = el.querySelector("#pb-set-save");
       if (b2) { b2.disabled = false; b2.textContent = "Save Actual Spend"; }
+    });
+  }
+
+  // ---- Settlement report email (api/send_advance_settlement_mail.php): emailed to
+  // Admin / Accounts after "Save Actual Spend" succeeds, and once automatically
+  // when an upload completes a report that was never sent. This line says
+  // whether it went out and offers Send / Retry; the server builds the report
+  // from the saved records and sends each version once per recipient.
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function when(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(v || ""));
+    return m ? m[3] + " " + MONTHS[Number(m[2]) - 1] + " " + m[1] + ", " + m[4] + ":" + m[5] : String(v || "");
+  }
+  function names(a) { a = a || []; return a.length <= 1 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+  function loadNotify(auto, msg, kind) {
+    var mine = cur;
+    if (!mine || !mine.canEdit) return;
+    call("send_advance_settlement_mail.php?request_id=" + encodeURIComponent(mine.id)).then(function (j) {
+      if (cur !== mine) return;
+      mine.notify = j.status;
+      if (auto && j.status && j.status.state === "not_sent" && j.status.can_send) { sendReport(); return; }
+      drawNotify(msg, kind);
+    }, function () {
+      if (cur !== mine) return;
+      mine.notify = null;
+      drawNotify(msg, kind);
+    });
+  }
+  function drawNotify(msg, kind) {
+    var box = el && el.querySelector("#pb-notify");
+    if (!box || !cur) return;
+    var s = cur.notify, txt = "", k = "", act = "", label = "";
+    if (cur.notifyBusy) { txt = "Emailing the settlement report to Admin & Accounts…"; }
+    else if (s) {
+      if (s.state === "sent") { txt = "✓ Settlement report emailed to " + names(s.sent_to) + " on " + when(s.sent_at) + "."; k = "ok"; }
+      else if (s.state === "failed") {
+        txt = "Your bills and actual spend are saved, but the settlement report could not be emailed to " + s.failed + " of " + s.total +
+          " recipient" + (s.total === 1 ? "" : "s") + (s.sent_to && s.sent_to.length ? " (it was sent to " + names(s.sent_to) + ")" : "") + ".";
+        k = "err"; act = "send"; label = "Retry sending";
+      } else if (s.state === "outdated") {
+        txt = "Your bills or actual spend changed after the settlement report was emailed on " + when(s.last_sent_at) +
+          ". Saving the Total Actual Spend emails the updated report.";
+        k = "warn"; act = "send"; label = "Send updated report";
+      } else if (s.state === "sending") { txt = "The settlement report is being emailed right now."; act = "check"; label = "Check again"; }
+      else if (s.state === "not_sent") { txt = "The settlement report has not been emailed yet."; k = "warn"; act = "send"; label = "Send settlement report"; }
+      else { txt = "✉ The settlement report is emailed to Admin & Accounts once the Total Actual Spend is saved and at least one bill is uploaded."; }
+    }
+    if (msg && !cur.notifyBusy) { txt = msg; k = kind || k; }
+    if (!txt) { box.className = "pb-notify hidden"; box.innerHTML = ""; return; }
+    box.className = "pb-notify" + (k ? " " + k : "");
+    box.innerHTML = '<span class="pb-notify-txt">' + esc(txt) + "</span>" +
+      (act && !cur.notifyBusy ? '<button type="button" class="btn-small" id="pb-notify-send" data-act="' + act + '">' + esc(label) + "</button>" : "");
+  }
+  function sendReport() {
+    var mine = cur;
+    if (!mine || mine.notifyBusy) return;
+    mine.notifyBusy = true;
+    drawNotify();
+    call("send_advance_settlement_mail.php", { method: "POST", json: true, body: JSON.stringify({ request_id: mine.id }) }).then(function (j) {
+      mine.notifyBusy = false;
+      if (cur !== mine) return;
+      if (j.status) mine.notify = j.status;
+      drawNotify(j.message || "Settlement report emailed.", "ok");
+    }, function (e) {
+      mine.notifyBusy = false;
+      if (cur !== mine) return;
+      loadNotify(false, e.message || "The settlement report could not be emailed. Please try again.", "err");
     });
   }
 
@@ -397,6 +477,7 @@
     }
     if (b.id === "pb-upload") { upload(b); return; }
     if (b.id === "pb-set-save") { saveSettle(b); return; }
+    if (b.id === "pb-notify-send") { if (b.getAttribute("data-act") === "check") loadNotify(false); else sendReport(); return; }
     if (b.id === "pb-set-retry") { cur.settleErr = ""; el.querySelector("#pb-settle").innerHTML = '<p class="empty-note">Loading the settlement…</p>'; loadSettle(); return; }
     if (b.hasAttribute("data-pb-unsel")) {
       if (busy) return;
