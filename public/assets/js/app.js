@@ -259,25 +259,6 @@
     show("login");
   }
 
-  // ---------------- Logbook (single sign-on hand-off) ----------------
-  // Clicking the tab does NOT switch an in-app view — it asks the server
-  // for a short-lived signed link (valid 2 minutes) and opens LOGBOOK in a
-  // new tab, already logged in as the same person by name. No second PIN.
-  var logbookBtn = $("btn-open-logbook");
-  if (logbookBtn) {
-    logbookBtn.addEventListener("click", function () {
-      logbookBtn.disabled = true;
-      api("get_logbook_link.php")
-        .then(function (data) {
-          window.open(data.url, "_blank", "noopener");
-        })
-        .catch(function (err) {
-          toast(err.message || "Could not open Logbook");
-        })
-        .then(function () { logbookBtn.disabled = false; });
-    });
-  }
-
   function roleLabel(role) {
     return {
       gm: "General Manager",
@@ -2954,6 +2935,20 @@
 
   function isTaskAssignerRole(role) { return role === "gm" || role === "ceo"; }
 
+  // Inside canaresai.com (its config.js sets SR_CONFIG.LEADS_MODULE) IndiaMART
+  // leads have their own Leads menu item: the Tasks tab keeps to normal
+  // assigned tasks, and team tasks are managed in HR \u2192 Tasks.
+  var LEADS_MODULE = !!(window.SR_CONFIG && window.SR_CONFIG.LEADS_MODULE);
+  function isLeadTask(t) { return t && (t.source === "indiamart" || t.source === "im_buylead"); }
+  if (LEADS_MODULE) {
+    ["btn-sync-indiamart", "tasks-sync-hint", "im-fill-box", "tasks-unassigned-section"].forEach(function (id) {
+      var el = $(id);
+      if (el) el.style.display = "none";
+    });
+    var tasksNote = $("tasks-hr-note");
+    if (tasksNote) tasksNote.classList.remove("hidden");
+  }
+
   function loadTaskAssigneeOptions() {
     if (taskAssigneeOptionsLoaded) return Promise.resolve();
     var endpoint = isTaskAssignerRole(state.user.role) ? "get_members.php" : "get_assignable_members.php";
@@ -2977,7 +2972,7 @@
     var status = statusSel.value;
     var region = isAssigner ? $("tasks-region-filter").value : "";
 
-    if (isAssigner) {
+    if (isAssigner && !LEADS_MODULE) {
       api("get_tasks.php?unassigned=1").then(function (data) {
         var box = $("tasks-unassigned-section");
         var list = $("tasks-unassigned-list");
@@ -2992,8 +2987,9 @@
     if (status) q.push("status=" + status);
     if (region) q.push("region=" + encodeURIComponent(region));
     api("get_tasks.php" + (q.length ? "?" + q.join("&") : "")).then(function (data) {
-      if (isAssigner) showIndiamartFillBox(data);
+      if (isAssigner && !LEADS_MODULE) showIndiamartFillBox(data);
       var visible = isAssigner ? data.tasks.filter(function (t) { return t.assigned_to; }) : data.tasks;
+      if (LEADS_MODULE) visible = visible.filter(function (t) { return !isLeadTask(t); });
       var list = $("tasks-list");
       if (isAssigner && !region) populateRegionFilter(data.tasks);
       if (!visible.length) {
@@ -3086,7 +3082,7 @@
       (leadBits ? '<div class="rc-sub">' + leadBits + "</div>" : "") +
       indiamartReceivedHtml(t) +
       (t.description ? '<div class="rc-sub">' + esc(t.description) + "</div>" : "") +
-      (t.assignment_reason ? '<div class="rc-sub">Assigned via: ' + esc(t.assignment_reason) + "</div>" : "") +
+      (t.assignment_reason && !/logbook/i.test(t.assignment_reason) ? '<div class="rc-sub">Assigned via: ' + esc(t.assignment_reason) + "</div>" : "") +
       '<div class="rc-badges">' + badges.join("") + "</div>" +
       '<div style="margin-top:8px;">' + actions + "</div>" +
       "</div>";
@@ -3677,27 +3673,24 @@
           (Number(m.is_active) ? "Deactivate" : "Activate") + "</button>";
         var resetBtn = '<button class="btn-small" data-reset="' + m.id + '">Reset Password</button>';
         var roleSelect = isSelf ? roleLabel(m.role) : roleSelectHtml(m.id, m.role);
-        var logbookNameInput = '<input type="text" class="logbook-name-input" data-lbnfor="' + m.id +
-          '" value="' + esc(m.logbook_name || "") + '" placeholder="Logbook name (if different from \u201C' + esc(m.name) + '\u201D)">';
         var profileRow = '<div class="row-2" style="margin-top:6px;">' +
-          '<input type="text" class="logbook-name-input" data-codefor="' + m.id + '" value="' + esc(m.employee_code || "") + '" placeholder="Employee Code">' +
-          '<input type="text" class="logbook-name-input" data-deptfor="' + m.id + '" value="' + esc(m.department || "") + '" placeholder="Department">' +
+          '<input type="text" class="member-field-input" data-codefor="' + m.id + '" value="' + esc(m.employee_code || "") + '" placeholder="Employee Code">' +
+          '<input type="text" class="member-field-input" data-deptfor="' + m.id + '" value="' + esc(m.department || "") + '" placeholder="Department">' +
           "</div>" +
-          '<input type="text" class="logbook-name-input" data-rmfor="' + m.id + '" value="' + esc(m.reporting_manager || "") + '" placeholder="Reporting Manager">';
+          '<input type="text" class="member-field-input" data-rmfor="' + m.id + '" value="' + esc(m.reporting_manager || "") + '" placeholder="Reporting Manager">';
         return '<div class="member-row">' +
           '<div class="member-info"><h5>' + esc(m.name) +
           (Number(m.is_active) ? "" : ' <span class="badge gray">inactive</span>') + "</h5>" +
           "<p>" + roleSelect + " \u00B7 " + esc(m.territory) + " \u00B7 " + esc(m.email) +
           ' <button class="btn-small" data-editemail="' + m.id + '" data-editemailcur="' + esc(m.email) +
           '" data-editemailname="' + esc(m.name) + '">Edit</button></p>' +
-          logbookNameInput +
           profileRow +
           "</div>" +
           resetBtn + activeBtn + "</div>";
       }).join("");
 
       // Edit email \u2014 a deliberate prompt() rather than an always-editable
-      // inline field like Logbook name/Employee Code above: unlike those,
+      // inline field like Employee Code above: unlike those,
       // this is also the person's login, so a change should be an obvious,
       // deliberate action, not something that quietly saves on blur if a
       // field is clicked into by accident. Only ever touches users.email \u2014
@@ -3717,17 +3710,6 @@
           }).then(function () {
             toast("Email updated \u2713 \u2014 their existing visits, expenses, tasks and reports are unaffected.");
             loadMembers();
-          }).catch(function (err) { toast(err.message); });
-        });
-      });
-
-      list.querySelectorAll("input[data-lbnfor]").forEach(function (inp) {
-        inp.addEventListener("change", function () {
-          api("set_member_logbook_name.php", {
-            method: "POST",
-            body: { user_id: Number(inp.dataset.lbnfor), logbook_name: inp.value },
-          }).then(function () {
-            toast("Logbook name saved \u2713");
           }).catch(function (err) { toast(err.message); });
         });
       });
@@ -3801,11 +3783,10 @@
     }).catch(function (err) { toast(err.message); });
   }
 
-  // ---------------- SSO hand-off FROM Logbook ("Back to Sales Report") ----------------
-  // Mirrors the forward Logbook button: if the URL carries sso_name/sso_exp/sso_sig
-  // (Logbook's "Back to Sales Report" button lands here with these), verify it with
-  // the server and log the matching user straight in, no PIN.
-  function tryLogbookSso() {
+  // ---------------- single sign-on hand-off ----------------
+  // If the URL carries sso_name/sso_exp/sso_sig (a signed hand-off link),
+  // verify it with the server and log the matching user straight in, no PIN.
+  function trySsoHandoff() {
     var params = new URLSearchParams(window.location.search);
     var name = params.get("sso_name");
     var exp = params.get("sso_exp");
@@ -3833,13 +3814,13 @@
     // login screen itself, not just a toast that can be missed.
     show("login");
     var errEl = $("login-error");
-    if (errEl) errEl.textContent = "Signing you in from Logbook…";
+    if (errEl) errEl.textContent = "Signing you in…";
 
     fetch(API + "sso_login.php?sso_name=" + encodeURIComponent(name) +
       "&sso_exp=" + encodeURIComponent(exp) + "&sso_sig=" + encodeURIComponent(sig))
       .then(function (res) { return res.json(); })
       .then(function (data) {
-        if (!data.ok) throw new Error(data.error || "Could not sign in from Logbook");
+        if (!data.ok) throw new Error(data.error || "Could not sign you in automatically");
         localStorage.setItem(TOKEN_KEY, data.token);
         localStorage.setItem(USER_KEY, JSON.stringify(data.user));
         state.user = data.user;
@@ -3847,7 +3828,7 @@
         enterApp();
       })
       .catch(function (err) {
-        var msg = err.message || "Could not sign in from Logbook. Please log in below.";
+        var msg = err.message || "Could not sign you in automatically. Please log in below.";
         toast(msg);
         show("login");
         if (errEl) errEl.textContent = msg;
@@ -3856,7 +3837,7 @@
   }
 
   // ---------------- boot ----------------
-  if (!tryLogbookSso()) {
+  if (!trySsoHandoff()) {
     var savedUser = localStorage.getItem(USER_KEY);
     var savedToken = localStorage.getItem(TOKEN_KEY);
     if (savedUser && savedToken) {
