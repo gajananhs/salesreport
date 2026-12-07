@@ -4,7 +4,7 @@ An installable Progressive Web App for the **Sales Reporter** system.
 
 **Live app:** https://gajananhs.github.io/salesreport/
 
-- **Full original app.** The original Sales Reporter screens and logic (`assets/js/app.js`) run unchanged. That includes visits, daily work reports, expenses, advance requests and approvals, payments, tasks, IndiaMART leads, lead routing, plans, reports, sales data, the admin panel, TallyField, Tally ledger import/export, Logbook SSO, and password reset.
+- **Full original app.** The original Sales Reporter screens and logic (`assets/js/app.js`) run unchanged. That includes visits, daily work reports, expenses, advance requests and approvals, payments, tasks, IndiaMART leads, lead routing, plans, reports, sales data, the admin panel, TallyField, Tally ledger import/export, and password reset.
 - **Live data.** Login, data, approvals, e-mails, IndiaMART sync and Tally sync all stay on the existing server, `https://canaresonline.com/Salesreport1/`. No data is copied into this repo. The repo is public, so it contains no personal data and no secrets.
 - **New look.** A blue Meridian theme (navy, amber, Fraunces and IBM Plex) is layered over the original stylesheet. Phones get a bottom tab bar, tablets an icon rail, desktops a full sidebar.
 - **PWA.** Installable on Android, iOS and desktop. The app shell is cached, so it opens instantly, shows an offline notice when there's no connection, and shows a "new version" banner after each deploy.
@@ -39,17 +39,11 @@ The existing site at `canaresonline.com/Salesreport1/` keeps working exactly as 
 
 ---
 
-## Logbook tasks on the Task tab
+## Tasks and Leads
 
-The Task tab also lists the Logbook tasks (canaresonline.com/logbook) that Salesreport team members are assigned to or created, old ones included. GM / CEO get an **Employee** filter that shows the tasks assigned to one person. `assets/js/logbook-tasks.js` does this in the browser. It reads Logbook's `api/bootstrap.php` and changes nothing in either app. Logbook cards are read-only here; update them in Logbook. A Logbook user counts as a team member when their Logbook name equals the member's **Logbook name** (Team page) or name.
-
-- **GitHub Pages:** this works as soon as it is deployed.
-- **Server copy (`canaresonline.com/Salesreport…/index.php`):** add this one line just before the `assets/js/app.js` script tag. `server/blue-overlay/index.php` already has it. Later updates then arrive without touching the server.
-
-  ```html
-  <script src="https://gajananhs.github.io/salesreport/assets/js/logbook-tasks.js"></script>
-  ```
-- **canaresai.com → Sales Report:** serves this app, and the script, through the ERP.
+- **Tasks tab:** normal assigned tasks. Team tasks are managed in the ERP under **HR → Tasks** (My Tasks, Assigned by Me, Team Board). There is no Logbook menu item, Logbook name field or Logbook task list any more.
+- **Leads (canaresai.com → Sales Report):** the ERP adds a **Leads** menu item (`backend/sales_app_assets/erp-leads.js` and `backend/sales_leads.py` in the ERP repository). It lists IndiaMART leads and Prospects together, one lead per phone number, with stages, follow-up date, owner and history. It also has Unassigned Leads with Assign, and Sync IndiaMART Leads with its log and an automatic schedule. Inside the ERP, `config.js` sets `SR_CONFIG.LEADS_MODULE`, so the Tasks tab hides IndiaMART leads, the Unassigned section and the Sync button. Outside the ERP (GitHub Pages, the server copy), Tasks works as before.
+- **Server copy (`canaresonline.com/Salesreport…/index.php`):** `server/blue-overlay/index.php` no longer has the Logbook button or the `logbook-tasks.js` line. Upload it again to remove them there too.
 
 ## Project structure
 

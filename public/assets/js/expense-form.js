@@ -2,7 +2,7 @@
    View Expense Form — Team Expenses → Paid (approvers: Gajanan)
 
    window.SRExpenseForm.open(requestId, { api, fileUrl })
-     api(path)     -> Promise of the server's JSON (logbook-tasks.js srApi)
+     api(path)     -> Promise of the server's JSON
      fileUrl(path) -> absolute URL of a stored attachment
 
    A read-only statement of ONE Advance Expense Request, built only from what

@@ -1,6 +1,6 @@
 /* =====================================================================
    Sales Reporter: full screen and easy to read
-   Loaded after theme.css, by index.html and by assets/js/logbook-tasks.js,
+   Loaded after theme.css, by index.html,
    so the server copy (canaresonline.com) and canaresai.com get it too.
      1. No phone mock-up on wide screens: the app fills the window and its
         screens use the full width (the mobile layout is unchanged).
