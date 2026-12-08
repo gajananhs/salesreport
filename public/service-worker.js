@@ -30,6 +30,7 @@ const PRECACHE = [
   './assets/css/adv-form.css',
   './assets/css/lead-routing-theme.css',
   './assets/js/config.js',
+  './assets/js/logbook-tasks.js',
   './assets/js/app.js',
   './assets/js/adv-form.js',
   './assets/js/paid-bills.js',

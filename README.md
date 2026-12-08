@@ -43,7 +43,14 @@ The existing site at `canaresonline.com/Salesreport1/` keeps working exactly as 
 
 - **Tasks tab:** normal assigned tasks. Team tasks are managed in the ERP under **HR → Tasks** (My Tasks, Assigned by Me, Team Board). There is no Logbook menu item, Logbook name field or Logbook task list any more.
 - **Leads (canaresai.com → Sales Report):** the ERP adds a **Leads** menu item (`backend/sales_app_assets/erp-leads.js` and `backend/sales_leads.py` in the ERP repository). It lists IndiaMART leads and Prospects together, one lead per phone number, with stages, follow-up date, owner and history. It also has Unassigned Leads with Assign, and Sync IndiaMART Leads with its log and an automatic schedule. Inside the ERP, `config.js` sets `SR_CONFIG.LEADS_MODULE`, so the Tasks tab hides IndiaMART leads, the Unassigned section and the Sync button. Outside the ERP (GitHub Pages, the server copy), Tasks works as before.
-- **Server copy (`canaresonline.com/Salesreport…/index.php`):** `server/blue-overlay/index.php` no longer has the Logbook button or the `logbook-tasks.js` line. Upload it again to remove them there too.
+- **Server copy (`canaresonline.com/Salesreport…/index.php`):** `server/blue-overlay/index.php` no longer has the Logbook button. Upload it again to remove it there too. Keep its `logbook-tasks.js` line (below).
+
+## Team view for GM / CEO and the approver (`assets/js/logbook-tasks.js`)
+
+Despite its old name, this file no longer has anything to do with Logbook. It gives GM / CEO the **Employee** row of name tabs (Tasks, Expenses, Home, Visits) and turns the approver's (Gajanan's) Expenses tab into **Team Expenses**: every Advance Expense Request of the team with the five status buttons, Approve / Reject, View All Bills, View Expense Form and Send Reminder to Upload Bills, plus the team's daily expenses, team Home summary and team Visits. It keeps its name and address because the server copy loads it from `https://gajananhs.github.io/salesreport/assets/js/logbook-tasks.js` and canaresai.com relays it under that name. Do not remove it: without it Gajanan has no Team Expenses page.
+
+- **GitHub Pages and canaresai.com:** `index.html` loads it before `app.js`.
+- **Server copy:** loaded from GitHub Pages by its `app.js` / `index.php` (`server/blue-overlay/index.php` has the line), so updates arrive without touching the server.
 
 ## Project structure
 
