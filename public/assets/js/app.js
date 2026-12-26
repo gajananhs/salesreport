@@ -3663,6 +3663,38 @@
     return '<select class="role-select" data-rolefor="' + memberId + '">' + opts + "</select>";
   }
 
+  // Themed confirmation popup for permanently deleting an account. Resolves
+  // true only on "Confirm Delete"; Cancel, Esc or a click outside resolve false.
+  function confirmDeleteAccount() {
+    return new Promise(function (resolve) {
+      var ov = document.createElement("div");
+      ov.setAttribute("role", "dialog");
+      ov.setAttribute("aria-modal", "true");
+      ov.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;";
+      ov.innerHTML = '<div style="background:#fff;border-radius:12px;max-width:380px;width:100%;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,.25);">' +
+        '<h4 style="margin:0 0 8px;font-size:16px;">Delete account</h4>' +
+        '<p style="margin:0 0 16px;font-size:14px;line-height:1.4;">Are you sure you want to delete this account? This action cannot be undone.</p>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
+        '<button type="button" class="btn-small" data-dlg="cancel">Cancel</button>' +
+        '<button type="button" class="btn-small danger" data-dlg="ok">Confirm Delete</button>' +
+        "</div></div>";
+      function done(v) {
+        document.removeEventListener("keydown", onKey);
+        ov.remove();
+        resolve(v);
+      }
+      function onKey(e) { if (e.key === "Escape") done(false); }
+      ov.addEventListener("click", function (e) {
+        if (e.target === ov) done(false);
+        var b = e.target.closest("[data-dlg]");
+        if (b) done(b.dataset.dlg === "ok");
+      });
+      document.addEventListener("keydown", onKey);
+      document.body.appendChild(ov);
+      ov.querySelector('[data-dlg="cancel"]').focus();
+    });
+  }
+
   function loadMembers() {
     api("get_members.php").then(function (data) {
       var list = $("a-member-list");
@@ -3672,6 +3704,7 @@
           '<button class="btn-small" data-member="' + m.id + '" data-active="' + m.is_active + '">' +
           (Number(m.is_active) ? "Deactivate" : "Activate") + "</button>";
         var resetBtn = '<button class="btn-small" data-reset="' + m.id + '">Reset Password</button>';
+        var deleteBtn = '<button class="btn-small danger" data-delaccount="' + m.id + '">Delete</button>';
         var roleSelect = isSelf ? roleLabel(m.role) : roleSelectHtml(m.id, m.role);
         var profileRow = '<div class="row-2" style="margin-top:6px;">' +
           '<input type="text" class="member-field-input" data-codefor="' + m.id + '" value="' + esc(m.employee_code || "") + '" placeholder="Employee Code">' +
@@ -3686,7 +3719,7 @@
           '" data-editemailname="' + esc(m.name) + '">Edit</button></p>' +
           profileRow +
           "</div>" +
-          resetBtn + activeBtn + "</div>";
+          resetBtn + activeBtn + deleteBtn + "</div>";
       }).join("");
 
       // Edit email \u2014 a deliberate prompt() rather than an always-editable
@@ -3763,6 +3796,30 @@
             toast("Member updated \u2713");
             loadMembers();
           }).catch(function (err) { toast(err.message); });
+        });
+      });
+
+      list.querySelectorAll("button[data-delaccount]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var memberId = Number(btn.dataset.delaccount);
+          if (state.user && memberId === Number(state.user.id)) {
+            toast("You cannot delete your own account");
+            return;
+          }
+          confirmDeleteAccount().then(function (ok) {
+            if (!ok) return;
+            btn.disabled = true;
+            api("delete_member.php", {
+              method: "POST",
+              body: { user_id: memberId },
+            }).then(function () {
+              toast("Account deleted successfully \u2713");
+              loadMembers();
+            }).catch(function (err) {
+              btn.disabled = false;
+              toast("Could not delete account: " + err.message);
+            });
+          });
         });
       });
 
